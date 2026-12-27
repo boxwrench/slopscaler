@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# slopscaler my-clip.mp4 --about "..."   |   slopscaler setup   |   slopscaler check
+set -euo pipefail
+root="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)"
+export CUDA_VISIBLE_DEVICES="" HIP_VISIBLE_DEVICES="" OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
+export MPLCONFIGDIR="${MPLCONFIGDIR:-$root/.cache/matplotlib}"
+export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
+if [ ! -x "$root/.venv/bin/python" ]; then
+  [ "${1:-}" = setup ] || { echo "Run 'slopscaler setup' first." >&2; exit 1; }
+  command -v uv >/dev/null || { echo "Setup needs uv, which fetches Python and the packages: https://docs.astral.sh/uv/" >&2; exit 1; }
+  uv venv --python 3.12 "$root/.venv"
+  uv pip sync --python "$root/.venv/bin/python" "$root/requirements.txt"
+fi
+exec "$root/.venv/bin/python" -m slopscaler.meme "$@"

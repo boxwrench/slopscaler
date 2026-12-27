@@ -1,0 +1,8 @@
+projects/
+work/
+models/*
+!models/MODELS.md
+.venv/
+.cache/
+__pycache__/
+settings.json

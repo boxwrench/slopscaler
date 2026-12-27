@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>slopscaler: film clips, remade as toys</title>
+<meta name="description" content="Hand it a film clip. A small local model remakes it as a silly 3D toy cartoon, with the original sound.">
+<style>
+:root{--wall:#dfe4e6;--ink:#17191b;--soft:#4d565b;--red:#b3122b;--card:#f6f8f8;--line:#b9c2c6;--code:#17191b;--codeink:#eef2f3}
+@media (prefers-color-scheme:dark){:root{--wall:#1c2022;--ink:#eef2f3;--soft:#a9b4b9;--red:#ff7284;--card:#262b2e;--line:#3d464a;--code:#0e1011;--codeink:#e6ecee}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wall);color:var(--ink);font:1.06rem/1.6 system-ui,sans-serif}
+main,header,footer{max-width:62rem;margin:0 auto;padding:0 max(1.1rem,env(safe-area-inset-left))}
+header{padding-top:3rem;padding-bottom:1.6rem}
+h1,h2{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",Nunito,system-ui,sans-serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(2.9rem,12vw,6.2rem);font-weight:900}
+h2{font-size:clamp(1.6rem,5vw,2.3rem);font-weight:800;margin:3.6rem 0 .8rem}
+p{max-width:40rem;margin:.7rem 0}
+header p{font-size:1.22rem}
+a{color:var(--red);text-underline-offset:.2em}
+a:focus-visible,video:focus-visible,pre:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+figure{margin:0 0 2.6rem}
+video{display:block;width:100%;height:auto;border-radius:18px;background:#000}
+figcaption{margin-top:.7rem;max-width:40rem}
+figcaption strong{display:block;font-size:1.12rem}
+.asked{color:var(--soft)}
+pre{background:var(--code);color:var(--codeink);border-radius:14px;padding:1rem 1.1rem;overflow-x:auto;font:.92rem/1.6 ui-monospace,Menlo,Consolas,monospace;margin:.9rem 0}
+ol,ul{padding-left:1.3rem;max-width:40rem}
+li{margin:.45rem 0}
+.note{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.9rem 1.1rem;max-width:42rem}
+footer{color:var(--soft);padding-top:3rem;padding-bottom:3rem;font-size:.95rem}
+</style>
+</head>
+<body>
+<header>
+<h1>slopscaler</h1>
+<p>Hand it a film clip and a sentence about it. A small model on your own computer remakes it as a silly 3D toy cartoon, cut for cut, with the original sound.</p>
+<p><a href="https://github.com/boxwrench/slopscaler">Get it on GitHub</a> or <a href="#make">see how to make one</a></p>
+</header>
+<main>
+<figure>
+<video controls playsinline preload="none" poster="media/graveyard.jpg" width="1080" height="404" src="media/graveyard.mp4"></video>
+<figcaption><strong>Night of the Living Dead, 1968</strong>
+<span class="asked">Asked for, in short: Johnny teases his nervous sister in a graveyard. He is joking, but a real zombie comes up behind them.</span></figcaption>
+</figure>
+<figure>
+<video controls playsinline preload="none" poster="media/restaurant.jpg" width="1080" height="404" src="media/restaurant.mp4"></video>
+<figcaption><strong>His Girl Friday, 1940</strong>
+<span class="asked">Asked for, in short: A newspaper editor sneaks off to the head waiter to set up a fake phone call, then comes back to the table all smiles.</span>
+The man he schemes with got the wrong face. That happens.</figcaption>
+</figure>
+<figure>
+<video controls playsinline preload="none" poster="media/funeral.jpg" width="1080" height="292" src="media/funeral.mp4"></video>
+<figcaption><strong>Charade, 1963</strong>
+<span class="asked">Asked for, in short: Strange men march in one by one to check that he is really dead. Solemn but absurd.</span></figcaption>
+</figure>
+<p class="note">Film on the left, remake on the right. The model made every character, place and pose choice; nobody drew or edited anything by hand. They were made while slopscaler was being built, so yours will differ.</p>
+
+<h2 id="make">Make your own</h2>
+<p>You need Linux, <a href="https://docs.astral.sh/uv/">uv</a>, ffmpeg, Chrome or Chromium, and a model that can see pictures and write JavaScript, on any OpenAI-compatible server. No graphics card is needed for slopscaler itself.</p>
+<pre tabindex="0">git clone https://github.com/boxwrench/slopscaler
+cd slopscaler
+bin/slopscaler setup</pre>
+<p>Setup fetches what is missing, asks where your model is and tries it once. Then:</p>
+<pre tabindex="0">bin/slopscaler movie.mp4 --about "who is who, and what must come across"</pre>
+<p>Say who is who and what the joke or the threat is. That helps more than anything else. On a mini PC a clip takes about 20 to 50 minutes.</p>
+<p>Then tell it what you think. Only what you mention is redone:</p>
+<pre tabindex="0">bin/slopscaler movie.mp4 --change "the zombie should be scarier"
+bin/slopscaler movie.mp4 --undo</pre>
+
+<h2>How it sees a scene</h2>
+<figure>
+<video controls playsinline muted loop preload="none" poster="media/how.jpg" width="960" height="720" src="media/how.mp4"></video>
+<figcaption>Small measuring models trace faces and bodies and work out what is near and far. The big one decides what the scene is about, who is who, and what everybody looks like. Every remake comes with this four-pane version.</figcaption>
+</figure>
+
+<h2>What works, what does not</h2>
+<ul>
+<li><strong>Best:</strong> 10 to 90 seconds, up to four people who matter, upper bodies in view, dialogue people know.</li>
+<li><strong>Shaky:</strong> telling people apart when they dress alike, and actions with things, such as a sneeze or a phone call.</li>
+<li><strong>Tried with one model so far:</strong> NemoChonk Nano. Others should work; tell us how they do.</li>
+</ul>
+<p>With a hosted API, stills from your clip are sent to that service. With a local model they stay with you.</p>
+</main>
+<footer>Version 0.1. The code is under the MIT license. The three films are in the public domain in the United States.</footer>
+</body>
+</html>
