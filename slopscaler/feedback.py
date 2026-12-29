@@ -7,11 +7,14 @@ import shutil
 import time
 from pathlib import Path
 
+from . import acting
 from .spine import parse
 
 ASK = """A toy-cartoon remake of a film scene is finished. The owner watched it and gave feedback. Turn the feedback into changes.
 The idea of the scene: {spine}
-The picture shows one numbered still per shot of the remake as it is now.
+The first picture shows one numbered still per shot of the remake as it is now. The second shows moments of the ORIGINAL film, in order: {original}.
+The remake is a moving cartoon: the app can make people stand, walk, run, jump, be lifted into the air, lift somebody, hug, hit, fall, sit,
+crouch and lie, at any moment and anywhere in the picture.
 
 CHARACTERS
 {cast}
@@ -27,8 +30,12 @@ DESIGN: letter of a character or name of a place | what to change about how it l
 WHO: shot number | person number | letter of the character this person really is, or remove to take the person out
 SIZE: letter | how many times bigger, for example 1.5, or 0.7 for smaller
 FRONT: shot number | letter of the one who must stand in front of the others
+AGAIN: shot number | what people do there in the original that the remake shows wrongly or not at all. The app then follows them through that shot of
+the original, moment by moment, and plays it. This is the line for any wish about action: who does what, where or when. One line per shot it happens in
+MOVE: shot number | {{"t": second, "who": letter, "box": [left, top, right, bottom], "pose": "run", "faces": "right", "legs": true}}
+one line per moment, about every 0.8 seconds. Only for action that is NOT in the original
 STOP: water, rain, snow, smoke, steam or fire that must go
-CANNOT: a wish that none of these lines can do, in a few words
+CANNOT: a wish that really none of these lines can do, in a few words. Do not change something else in its place
 Only change what the owner asks for. What the owner likes stays as it is: write no line for it. If a person looks like the wrong
 character in one shot, that is WHO, not DESIGN."""
 
@@ -74,8 +81,8 @@ def pointless(found, movie):
 
 def understand(text, movie, letters, places):
     """The model's lines as changes; lines that name something that is not there are dropped."""
-    found = {"design": {}, "who": [], "size": {}, "front": [], "stop": [], "cannot": []}
-    for kind, rest in re.findall(r"^[\s*\-]*(DESIGN|WHO|SIZE|FRONT|STOP|CANNOT)[\s*]*:[\s*]*(.+)$", text, re.M):
+    found = {"design": {}, "who": [], "size": {}, "front": [], "again": {}, "move": {}, "stop": [], "cannot": []}
+    for kind, rest in re.findall(r"^[\s*\-]*(DESIGN|WHO|SIZE|FRONT|AGAIN|MOVE|STOP|CANNOT)[\s*]*:[\s*]*(.+)$", text, re.M):
         parts = [part.strip(" *.") for part in rest.split("|")]
         number = [int(m.group()) if (m := re.search(r"\d+", part)) else 0 for part in parts]
         shot = movie["shots"][number[0] - 1] if 1 <= number[0] <= len(movie["shots"]) else None
@@ -87,6 +94,12 @@ def understand(text, movie, letters, places):
             found["size"][parts[0]] = min(2.5, max(.4, float(m.group())))
         elif kind == "FRONT" and len(parts) > 1 and shot and parts[1] in letters:
             found["front"].append((number[0], parts[1]))
+        elif kind == "AGAIN" and shot and shot["wide"]:
+            found["again"][number[0]] = " | ".join(parts[1:])
+        elif kind == "MOVE" and shot and shot["wide"]:
+            for row in acting.lines(rest):
+                if isinstance(row.get("t"), (int, float)) and shot["start"] <= row["t"] <= shot["end"] and (read := acting.beat(row, row["t"], letters)):
+                    found["move"].setdefault(number[0], {}).setdefault(read[0], []).append(read[1])
         elif kind == "STOP":
             found["stop"] += re.findall(r"water|rain|snow|smoke|steam|fire", rest.lower())
         elif kind == "CANNOT":
@@ -145,6 +158,25 @@ def rearrange(movie, found):
     return done
 
 
+def known(person, shot):
+    """The beats of somebody, read off their keys if the app did not play them so far."""
+    if person.get("beats"):
+        return person["beats"]
+    times, _ = acting.moments(shot["start"], shot["end"])
+    near = [min(person["keys"], key=lambda k: abs(k["t"] - t)) for t in times]
+    return [{"t": t, "box": k["box"], "pose": (k.get("act") or {}).get("pose", "stand"), "faces": (k.get("act") or {}).get("faces", "viewer"), "legs": person.get("legs", True)}
+            for t, k in zip(times, near) if abs(k["t"] - t) < .5]
+
+
+def directed(shot, moved):
+    """New beats for some people, in place of their old ones between the first and the last new one. Everybody else in the cast goes on as before."""
+    people = {p["who"]: known(p, shot) for p in shot["people"] if p.get("who")}
+    for who, beats in moved.items():
+        first, last = min(b["t"] for b in beats), max(b["t"] for b in beats)
+        people[who] = sorted([b for b in people.get(who, []) if not first - .4 < b["t"] < last + .4] + beats, key=lambda b: b["t"])
+    return {who: beats for who, beats in people.items() if beats}
+
+
 PARTS = ("cast", "sets")
 
 
@@ -182,6 +214,28 @@ def picture(path):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(Path(path).read_bytes()).decode()}}
 
 
+def play(clip, scene, found, spine, letters, model, checks, aspect, words, m):
+    """Look at the action of the original again, or play what the owner asked for. Returns what was done, in words."""
+    done, describe = [], lambda people: "; ".join(f"{who} " + ", ".join(m.moves(beats)) for who, beats in sorted(people.items()))
+    for n in found["again"]:
+        for path in checks.glob(f"acts-{n - 1}-*.txt"):
+            path.unlink()
+    jobs = {n - 1: (scene["shots"][n - 1]["start"], scene["shots"][n - 1]["end"]) for n in found["again"]}
+    cast = {c: ": ".join(filter(None, spine["cast"][ord(c) - 65])) + "." for c in letters if ord(c) - 65 < len(spine["cast"])}
+    seen = acting.follow(clip, jobs, cast, spine["spine"], model, checks, aspect, words) if jobs else {}
+    for i in jobs:
+        if seen.get(i):
+            acting.cast_shot(scene["shots"][i], seen[i], aspect)
+            done.append(f"shot {i + 1} played anew: {describe(seen[i])}")
+        else:
+            m.say(f"  shot {i + 1}: the people were not found in the original")
+    for n, moved in found["move"].items():
+        shot = scene["shots"][n - 1]
+        acting.cast_shot(shot, directed(shot, moved), aspect)
+        done.append(f"shot {n}, as you asked: {describe(moved)}")
+    return done
+
+
 def change(clip, out, model, words):
     """Carry out the owner's words on a finished remake. Returns False if there was nothing it could do."""
     from . import movie as m
@@ -198,13 +252,18 @@ def change(clip, out, model, words):
     stills = [m.grab(final, (s["start"] + s["end"]) / 2, checks / f"now-{i}.jpg", size=(480, round(480 / aspect / 2) * 2))
               for i, s in enumerate(scene["shots"])]
     where = {p: ", ".join(str(n) for n, s in enumerate(scene["shots"], 1) if s["set"] == p) for p in places}
-    question = ASK.format(
+    times = [s["start"] + (s["end"] - s["start"]) * (k + .5) / count for s in scene["shots"]
+             for count in [max(1, round(12 * (s["end"] - s["start"]) / scene["duration"]))] for k in range(count)]
+    times = [times[i] for i in sorted({round(k * (len(times) - 1) / 11) for k in range(12)})]
+    film = m.sheet([m.grab(clip, t, checks / f"was-{i}.jpg", size=(480, round(480 / aspect / 2) * 2)) for i, t in enumerate(times)], checks / "was.jpg", 3)
+    question = ASK.format(original=", ".join(f"still {n} at {t:.1f} s" for n, t in enumerate(times, 1)),
         spine=spine["spine"] or "not known", words=words, shots=listing(scene), cast="\n".join(f"{c} is {name(c)}" for c in letters),
         places="\n".join(f"{p}: the background of shot {where[p]}" for p in places))
-    answer = model.look(m.sheet(stills, checks / "now.jpg", 3 if len(stills) <= 12 else 5), question)
+    board = [m.sheet(stills, checks / "now.jpg", 3 if len(stills) <= 12 else 5), film]
+    answer = model.look(board, question)
     found = understand(answer, scene, letters, places)
     if wrong := pointless(found, scene):   # asked once more, with the mistake spelled out
-        answer = model.look(checks / "now.jpg", question + "\nYou answered this before:\n" + answer + "\nBut " + "; ".join(
+        answer = model.look(board, question + "\nYou answered this before:\n" + answer + "\nBut " + "; ".join(
             f"person {i} in shot {n} is already drawn as {who}, so that changes nothing" for n, i, who in wrong)
             + ". The owner means somebody else in that shot, who is drawn as the wrong person. Give all the lines again, corrected.")
         found = understand(answer, scene, letters, places)
@@ -214,11 +273,11 @@ def change(clip, out, model, words):
         m.say(f"  cannot do: {wish}")
     kept = keep(out, final)
     try:
-        done = rearrange(scene, found)
+        done = rearrange(scene, found) + play(clip, scene, found, spine, letters, model, checks, aspect, words, m)
         for line in done + [f"{part}: {wish}" for part, wish in found["design"].items()]:
             m.say("  " + line)
         if not done and not found["design"]:
-            m.say("  nothing to change")
+            m.say("  NOTHING WAS CHANGED: the film is as it was")
             shutil.rmtree(kept)
             return False
         save(page, scene)

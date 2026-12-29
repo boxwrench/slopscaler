@@ -47,7 +47,7 @@ left 0 to right 1, top 0 to bottom 1. Say hidden only if no part of it can be se
 SHAPES = ("ball", "box", "stick", "disc", "bottle")
 
 CHECK = """These numbered stills are from a crude silent toy cartoon, in order. It should get this idea across: {spine}
-Crude shapes are fine. For each line below, answer with its number and yes or no, and if no, what is missing, in a few words:
+Several stills may come from one shot; what is done in the cartoon is done over time, so judge them together. Crude shapes are fine. For each line below, answer with its number and yes or no, and if no, what is missing, in a few words:
 {must}"""
 
 SEEN = """These numbered stills are from a silent toy cartoon, in order. In one or two plain sentences: what is going on, where, and what is

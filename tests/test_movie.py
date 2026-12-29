@@ -262,7 +262,7 @@ class MovieTest(unittest.TestCase):
         replies = iter([{"finish_reason": "length", "message": {"content": "half"}}, {"finish_reason": "stop", "message": {"content": "whole"}}])
         model = meme.Model(SimpleNamespace(host="h", port=1, model="m", provider="p", service=""))
         model.ready = lambda: None
-        model.ssh = lambda command, **options: SimpleNamespace(stdout=json.dumps({"choices": [next(replies)]}))
+        model.ssh = lambda command, **options: SimpleNamespace(returncode=0, stdout=json.dumps({"choices": [next(replies)]}))
         with mock.patch("time.sleep"):
             self.assertEqual(model.chat([]), "whole")
 

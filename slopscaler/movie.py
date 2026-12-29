@@ -13,8 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
+from . import acting
 from .feedback import grown
-from .server import say
+from .server import Lost, say
 from .spine import APART, ASK, CHECK, MOVING, called_for, dead, joined, OBJECT, handled, hear, moving, parse, reminder, said, told
 from .bodies import SPOT, follow, looks, overlap, spotted
 
@@ -326,7 +327,7 @@ class Maker:
         for attempt in range(2):
             began = time.time()
             try:
-                answer = self.model.chat(messages, tries=2, tokens=16000)
+                answer = self.model.chat(messages, tries=2)
             except RuntimeError as error:   # a missing piece gets a plain stand-in; it does not end the run
                 say(f"  {kind}/{name}: {error}")
                 break
@@ -362,10 +363,17 @@ def open_page(model, clip, page, checks):
     return Maker(model, model.bench(page, Path(clip).stem), page, checks)
 
 
-def noted(model, image, prompt, target):
-    """A look at a picture, kept in a file so that an interrupted run does not look again."""
+def noted(model, image, prompt, target, otherwise=None):
+    """A look at a picture, kept in a file so that an interrupted run does not look again.
+    otherwise: what to go on with if the model has no answer. One unanswered question need not end the run, but it is said aloud."""
     if not target.exists():
-        target.write_text(model.look(image, prompt) + "\n")
+        try:
+            target.write_text(model.look(image, prompt) + "\n")
+        except Lost as error:
+            if otherwise is None:
+                raise
+            say(f"  {target.stem}: {error}; going on without it")
+            return otherwise
     return target.read_text()
 
 
@@ -591,7 +599,7 @@ def plan(clip, shots, out, model, about, aspect):
     wanted = called_for(about, spine)
     spine["effects"], spine["thing"] = {}, None
     if wanted:
-        text = noted(model, board, MOVING.format(spine=spine["spine"], heard=said(heard)), notes / "effects.txt")
+        text = noted(model, board, MOVING.format(spine=spine["spine"], heard=said(heard)), notes / "effects.txt", "")
         seen = {shown[n]: kept for n, effects in moving(text, len(shown)).items() if (kept := [e for e in effects if e["kind"] in wanted])}
         spine["effects"] = {n: seen[i] for n, i in enumerate(stands) if i in seen}
         for n, effects in spine["effects"].items():
@@ -602,7 +610,7 @@ def plan(clip, shots, out, model, about, aspect):
              for count in [max(1, round((12 - len(shown)) * (s["end"] - s["start"]) / total) + (len(shots) < 12))] for k in range(count)][:12]
     moments = [grab(clip, t, checks / f"moment-{i}.jpg", size=(480, round(480 / aspect / 2) * 2)) for i, t in enumerate(times)]
     spine["thing"] = handled(noted(model, sheet(moments, checks / "moments.jpg", 3), OBJECT.format(spine=spine["spine"]),
-                                   notes / "object.txt"), times, shots)
+                                   notes / "object.txt", ""), times, shots)
     if spine["thing"]:
         say(f"  it turns on one object: {spine['thing']['name']}, in shots {', '.join(str(n + 1) for n in sorted(spine['thing']['keys']))}")
     return spine
@@ -613,7 +621,7 @@ def forget_plan(out):
     for name in ("spine", "effects", "object"):
         (out / "assets" / f"{name}.txt").unlink(missing_ok=True)
     for path in [*(out / "assets" / "checks").glob("*.txt"), *(out / "assets" / "page" / "cast").glob("*.*")]:
-        if path.parent.name == "cast" or path.name.startswith(("wide-", "who-", "clothes-", "look-")):
+        if path.parent.name == "cast" or path.name.startswith(("wide-", "who-", "clothes-", "look-", "acts-")):
             path.unlink()
 
 
@@ -622,6 +630,24 @@ def enlarge(shots, least=.35):
     for person in (p for s in shots if s["wide"] for p in s["people"] if p.get("who") and p["tall"] < least):
         for key in person["keys"]:
             grown(key, min(1.8, least / person["tall"]))
+
+
+def act(clip, shots, letters, spine, model, checks, aspect):
+    """Follow the cast through the wide shots, and play what they do where standing figures would miss it."""
+    jobs = {i: (s["start"], s["end"]) for i, s in enumerate(shots) if s["wide"] and s["end"] - s["start"] >= .6}
+    if not jobs:
+        return
+    say(f"  the idea is something people do: following them through {len(jobs)} shots")
+    cast = {c: f"{name}: {look}. In the scene: {doing}." for c, (name, look, doing) in zip(letters, spine["cast"])}
+    for i, people in sorted(acting.follow(clip, jobs, cast, spine["spine"], model, checks, aspect).items()):
+        if acting.lively(people):
+            acting.cast_shot(shots[i], people, aspect)
+            say(f"  shot {i + 1}: " + "; ".join(f"{who} " + ", ".join(moves(beats)) for who, beats in sorted(people.items())))
+
+
+def moves(beats):
+    """The poses of somebody in order, without repeats."""
+    return [b["pose"] for n, b in enumerate(beats) if not n or beats[n - 1]["pose"] != b["pose"]]
 
 
 def make(clip, scene, out, model, fps=24, about="", confirm=None):
@@ -652,7 +678,7 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
         for i, shot in enumerate(shots):
             for n, t in enumerate(looks(shot["start"], shot["end"]) if shot["wide"] else []):
                 image = grab(clip, t, checks / f"wide-{i}-{n}.jpg", size=(896, round(896 / aspect / 2) * 2))
-                people = spotted(noted(model, image, hint + SPOT, checks / f"wide-{i}-{n}.txt"), (896, round(896 / aspect / 2) * 2))
+                people = spotted(noted(model, image, hint + SPOT, checks / f"wide-{i}-{n}.txt", ""), (896, round(896 / aspect / 2) * 2))
                 sightings.setdefault(i, []).append((t, people))
         follow(clip, scene, sightings, MODELS)
         shots = read_shots(scene)
@@ -691,7 +717,7 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
                 notes += f"\nTile {n} is from shot {i + 1}" + (f" and was seen as: {person['note']}." if person["note"] else ".")
             text = noted(model, sheet(tiles, checks / f"who-{turn}-{part}.jpg", 4), WHO.format(
                 cast="".join(f"{c} is {name}: {look}. {doing}.\n" for c, (name, look, doing) in zip(letters, spine["cast"])),
-                spine=spine["spine"], who=" or ".join([f'"{c}"' for c in letters] + ["null"]), notes=notes), checks / f"who-{turn}-{part}.txt")
+                spine=spine["spine"], who=" or ".join([f'"{c}"' for c in letters] + ["null"]), notes=notes), checks / f"who-{turn}-{part}.txt", "")
             describe([everyone[n][2] for n in some], text, letters)
         waiting = [n for n in waiting if "plain" not in everyone[n][2]]
     for shot in shots:
@@ -711,7 +737,7 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
             marks.append(mark)
         text = noted(model, sheet(tiles, checks / f"clothes-{i}.jpg", 4, marks), SAME_CLOTHES.format(
             cast="".join(f"{c} is {name}: {look}. {doing}.\n" for c, (name, look, doing) in zip(letters, spine["cast"])), spine=spine["spine"]),
-            checks / f"clothes-{i}.txt")
+            checks / f"clothes-{i}.txt", "")
         answers = {int(n): who for n, who in re.findall(r"TILE\s*(\d+)[\s*]*:[\s*]*(\w+)", text)}
         better = renamed(shots, i, there, [who if (who := answers.get(n)) in letters else None for n in range(1, len(there) + 1)])
         say(f"  shot {i + 1}: somebody's clothes did not match, looked again: " + (", ".join(p.get("who") or "extra" for p in there) if better else "no better, names kept"))
@@ -729,24 +755,35 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
 
     middle = [(s["start"] + s["end"]) / 2 for s in shots]
     views = [grab(clip, t, checks / f"shot-{i}.jpg", size=(224, round(224 / aspect / 2) * 2)) for i, t in enumerate(middle)]
-    places = [[0]] if len(views) == 1 else groups(noted(model, sheet(views, checks / "shots.jpg", 4), SAME.format(
+    stands = distinct([tiny(v) for v in views])   # shots that look alike share the answer: one picture of fifty shots is too much at once
+    shown = sorted(set(stands))
+    if len(shown) < len(views):
+        say(f"  {len(views)} shots; asking about the {len(shown)} that differ most")
+    board = sheet([views[i] for i in shown], checks / "backdrops.jpg", 4)
+    places = [[0]] if len(views) == 1 else groups(noted(model, board, SAME.format(
         what="shots", same="can share one painted backdrop", hint=BACKDROPS),
-        checks / "shots.txt"), len(views))
+        checks / "backdrops.txt", "GROUP: " + ", ".join(str(n) for n in range(1, len(shown) + 1))), len(shown))
+    places = [[i for i, stand in enumerate(stands) if shown.index(stand) in group] for group in places]
     for n, group in enumerate(places, 1):
         for i in group:
             shots[i]["set"] = f"S{n}"
-    for i, thing in standing_before(noted(model, checks / "shots.jpg", FRONT, checks / "front.txt"), len(views)).items() if len(views) > 1 else []:
-        shots[i]["front"] = thing
-        say(f"  shot {i + 1} has a {thing['name']} in front of the people")
+    before = standing_before(noted(model, board, FRONT, checks / "before.txt", ""), len(shown)) if len(views) > 1 else {}
+    for i, stand in enumerate(stands):
+        if thing := before.get(shown.index(stand)):
+            shots[i]["front"] = dict(thing)
+            say(f"  shot {i + 1} has a {thing['name']} in front of the people")
     for i, s in enumerate(shots, 1):
         say(f"  shot {i}: {s['set']}, " + (", ".join(p.get("who") or "extra" for p in s["people"]) or "nobody"))
     enlarge(shots)
+    if acting.called_for(about, spine["spine"], *spine["must"]):   # the idea is something people do: follow it closely
+        act(clip, shots, letters, spine, model, checks, aspect)
+        seen_as = {c: seen_as[c] or [(s, p) for s in shots for p in s["people"] if p.get("who") == c] for c in letters}
     cast = [c for c in letters if seen_as[c]]
 
     say(f"4. designing {len(cast)} characters and {len(places)} places")
     data = {"duration": meta["duration"], "width": meta["width"], "height": meta["height"], "shots": [
         {**{k: s[k] for k in ("start", "end", "wide", "set", "camera")}, "effects": s.get("effects", []), "thing": s.get("thing"), "front": s.get("front"),
-         "people": [{"who": p.get("who"), "plain": p.get("plain") or {}, "legs": p.get("legs", True), "keys": p["keys"]} for p in s["people"]]} for s in shots]}
+         "people": [{"who": p.get("who"), "plain": p.get("plain") or {}, "legs": p.get("legs", True), "keys": p["keys"], **({"beats": p["beats"]} if p.get("beats") else {})} for p in s["people"]]} for s in shots]}
     data = json.loads(json.dumps(data), parse_float=lambda text: round(float(text), 4))
     (page / "movie.js").write_text("export const movie = " + json.dumps(data, separators=(",", ":")) + ";\n")
     ffmpeg("-i", clip, "-vn", "-c:a", "aac", "-b:a", "160k", page / "sound.m4a") if has_sound(clip) else None
@@ -762,13 +799,13 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
                   for i, (s, _, k) in enumerate(picks)]
         name, look, doing = spine["cast"][letters.index(letter)]
         known = f"The one meant is {name}: {look}. In the scene: {doing}. Where the stills are too small or dark to tell, go by this.\n"
-        notes = noted(model, sheet(stills, checks / f"look-{letter}.jpg", 2), known + LOOK, page / "cast" / f"{letter}.txt")
+        notes = noted(model, sheet(stills, checks / f"look-{letter}.jpg", 2), known + LOOK, page / "cast" / f"{letter}.txt", f"{name}: {look}")
         maker.design("cast", letter, TOY.format(notes=f"{name}: {look}. In the scene: {doing}. This must be plain at first sight.\n{notes}"))
     for n, group in enumerate(places, 1):
         i = max(group, key=lambda i: (bool(shots[i].get("front")), shots[i]["end"] - shots[i]["start"]))
         front = shots[i].get("front")
         notes = noted(model, grab(clip, middle[i], checks / f"look-S{n}.jpg", size=(672, round(672 / aspect / 2) * 2)), SEE,
-                      page / "sets" / f"S{n}.txt")
+                      page / "sets" / f"S{n}.txt", "The place where this happens: " + spine["spine"])
         width = 10 * aspect
         maker.design("sets", f"S{n}", SET.format(notes=notes + reminder(spine), width=width, left=-width / 2, right=width / 2)
                      + (STANDS_BEFORE.format(name=front["name"], y=(.5 - front["top"]) * 10) if front else ""))
@@ -791,10 +828,14 @@ def finish(clip, out, model, maker, movie, spine, final, fps=24):
     side_by_side(clip, 0, final)
     from .showcase import four_panes
     four_panes(clip, 0, final, shots, MODELS)
-    ends = [min(s["end"] - .05, s["start"] + (s["end"] - s["start"]) * .6) for s in (shots[i] for i in sorted(set(distinct([tiny(checks / f"scene-{n}.jpg") for n in range(len(shots))]))))]
+    chosen = [shots[i] for i in sorted(set(distinct([tiny(checks / f"scene-{n}.jpg") for n in range(len(shots))])))]
+    several = max(1, 9 // len(chosen))   # one still cannot show that somebody runs and is lifted
+    ends = [min(s["end"] - .05, s["start"] + (s["end"] - s["start"]) * ((k + .6) / count))
+            for s in chosen for count in [several if any(p.get("beats") for p in s["people"]) else 1] for k in range(count)]
     stills = [grab(final, t, checks / f"check-{i}.jpg", size=(480, round(480 / aspect / 2) * 2)) for i, t in enumerate(ends)]
-    verdict = model.look(sheet(stills, checks / "check.jpg", 3), CHECK.format(
-        spine=spine["spine"], must="\n".join(f"{n}. {m}" for n, m in enumerate(spine["must"], 1)))) if spine["must"] else ""
+    (checks / "check.txt").unlink(missing_ok=True)
+    verdict = noted(model, sheet(stills, checks / "check.jpg", 3), CHECK.format(
+        spine=spine["spine"], must="\n".join(f"{n}. {m}" for n, m in enumerate(spine["must"], 1))), checks / "check.txt", "nobody looked: the model gave no answer").strip() if spine["must"] else ""
     (out / "assets" / "check.txt").write_text(verdict + "\n")
     say("  does the idea come across? " + " / ".join(verdict.splitlines()))
     maker.bench.clear()

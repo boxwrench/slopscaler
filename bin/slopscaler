@@ -11,4 +11,4 @@ if [ ! -x "$root/.venv/bin/python" ]; then
   uv venv --python 3.12 "$root/.venv"
   uv pip sync --python "$root/.venv/bin/python" "$root/requirements.txt"
 fi
-exec "$root/.venv/bin/python" -m slopscaler.meme "$@"
+exec "$root/.venv/bin/python" -P -m slopscaler.meme "$@"

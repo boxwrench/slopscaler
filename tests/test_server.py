@@ -59,11 +59,31 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((path, body["model"], headers["Authorization"]), ("/v1/chat/completions", "m", "Bearer abc"))
 
     def test_extras_a_server_does_not_know_are_left_out(self):
-        with Web(lambda body, _: (400, {"error": "unknown"}) if {"reasoning_effort", "temperature", "max_tokens"} & set(body) else (200, said("ok"))) as web:
+        with Web(lambda body, _: (400, {"error": "unknown"}) if {"reasoning_effort", "temperature"} & set(body) else (200, said("ok"))) as web:
             model = self.model(web.url)
             self.assertEqual([model.chat([]), model.chat([])], ["ok", "ok"])
-            self.assertEqual(len(web.seen), 5)   # it remembers for the next question
-            self.assertIn("max_completion_tokens", web.seen[-1][1])
+            self.assertEqual(len(web.seen), 4)   # it remembers for the next question
+
+    def test_answers_have_no_length_limit_and_a_lost_model_is_asked_to_answer_at_once(self):
+        with Web(lambda body, _: (200, said("yes") if body["reasoning_effort"] == "none" else said("", "length"))) as web:
+            self.assertEqual(self.model(web.url).chat([]), "yes")
+            self.assertEqual([b["reasoning_effort"] for _, b, _ in web.seen], ["low", "none"])
+            self.assertFalse({"max_tokens", "max_completion_tokens"} & set(web.seen[0][1]))
+        with Web(lambda *_: (200, said("", "length"))) as web, self.assertRaises(server.Lost):
+            self.model(web.url).chat([])
+
+    def test_a_server_that_is_down_is_not_a_lost_model(self):
+        with self.assertRaises(RuntimeError) as caught:
+            self.model("http://127.0.0.1:9/v1").chat([])
+        self.assertNotIsInstance(caught.exception, server.Lost)
+
+    def test_too_slow_an_answer_is_asked_for_again_without_thinking(self):
+        def answer(body, _):
+            if body["reasoning_effort"] == "low":
+                threading.Event().wait(1.5)
+            return 200, said("yes")
+        with Web(answer) as web:
+            self.assertEqual(self.model(web.url).chat([], patience=1), "yes")
 
     def test_a_busy_server_is_asked_again_and_a_wrong_key_is_not(self):
         with Web(lambda _, n: (503, {}) if n == 1 else (200, said("half", "length")) if n == 2 else (200, said("ok"))) as web:
@@ -97,6 +117,10 @@ class ServerTest(unittest.TestCase):
 
 
 class SetupTest(unittest.TestCase):
+    def test_the_check_can_ask_the_model(self):
+        with Web(lambda *_: (200, said("red"))) as web, mock.patch.object(server, "say"), mock.patch.object(server.time, "sleep"):
+            self.assertIsInstance(setup.try_model({**server.DEFAULTS, "url": web.url, "model": "m"}), str)
+
     def test_every_file_in_the_list_has_an_address(self):
         self.assertEqual(set(setup.manifest((setup.MODELS / "MODELS.md").read_text())), set(setup.SOURCES))
 

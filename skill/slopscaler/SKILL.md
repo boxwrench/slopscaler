@@ -18,6 +18,8 @@ You run the command and talk to the owner. The command does the looking, designi
    now and then. If it stops, run the same line again; finished pieces are kept.
 5. **Hand over** `SLOP/projects/CLIPNAME/final/`: `CLIPNAME-remake.mp4`, or `side-by-side.mp4` to compare, or `four-panes.mp4` to see the tracking.
    Mistakes are part of the charm. Ask whether the idea comes across.
-6. **Changes:** `SLOP/bin/slopscaler CLIP --change "THEIR WORDS"`, one call for all wishes. `--undo` goes back one version.
+6. **Changes:** `SLOP/bin/slopscaler CLIP --change "THEIR WORDS"`, one call for all wishes. `--undo` goes back one version. Wishes about action work too: the remake is a moving
+   cartoon, and people can run, jump, be lifted, hug, hit, fall, sit or lie. Pass on what the owner wants to see happen, in their words.
+   Afterwards read the output: `cannot do` or `NOTHING WAS CHANGED` means just that. Say it plainly and do not make up a reason.
 
 Run one clip at a time. Do not post a result anywhere unless the owner asks.

@@ -121,6 +121,7 @@ version is kept in `draft/versions/`.
 | `--undo` | go back one version |
 | `-o folder` | project folder; default `projects/<clip name>/` |
 | `--url`, `--model`, `--key-env` | use another model this once, instead of the one in `settings.json` |
+| `--together N` | how many questions your model server answers at the same time; default 1 |
 | `--workers N` | how many browsers render at once; default half your processor cores, 4 at most |
 | `--host`, `--port`, `--service` | [the model on a second machine](#the-model-on-a-second-machine) |
 | `--version`, `--help` | |
@@ -218,10 +219,12 @@ A `--change` with one redesign took about 4 minutes for a 30-second clip.
 | `it answers, but does not seem to see pictures` | the model or the server has no vision support; llama.cpp, for one, also needs the model's `mmproj` file |
 | `refused (401)` or `(403)` | the key is wrong, or the variable named by `--key-env` holds something else |
 | `refused (404)` | the address should end in `/v1`, and the model name must be exactly the server's |
-| `no answer (try 1 of 4)` | the model was cut off or the server is busy; it asks again by itself. If it keeps happening, give the model more context. |
+| `gave no answer ... asking again without thinking` | the model got lost in thought; it is asked again by itself, and most questions can be skipped if that fails too |
+| `the model server did not answer` | the server is down or busy; it is asked again a few times |
 | Chrome cannot start | set `CHROME_PATH`. In a container without user namespaces, `SLOPSCALER_NO_SANDBOX=1` turns off the browser's sandbox; mind the note below. |
 | it stopped halfway | run the same command with `--resume` |
 | `already has a remake` | choose another folder with `-o`, or use `--change` or `--resume` |
+| somebody should run, jump, be lifted, hug or fall, and does not | `--change "she runs to him and he lifts her up"`: the app follows them through the original again |
 | the wrong person got the wrong face | `--change "the man on the left in shot 3 is the waiter"` |
 | the point of the scene is missed | `--resume --about "..."` with a clearer summary |
 
@@ -266,6 +269,7 @@ bin/slopscaler-measure clip.mp4 -o folder          # the measurements alone
 | `slopscaler/spine.py` | the plan: idea, cast, effects, key object |
 | `slopscaler/movie.py` | the run from plan to video, with most of the prompts |
 | `slopscaler/bodies.py` | everybody in a wide shot: boxes, joints, depth order |
+| `slopscaler/acting.py` | action: who runs, jumps, lifts or fights, and when |
 | `slopscaler/feedback.py` | `--change` and `--undo` |
 | `slopscaler/stage/` | the web page that plays a remake, and the script that renders it |
 | `slopscaler.js`, [`SCHEMA.md`](SCHEMA.md) | use the measurements in your own three.js scene |

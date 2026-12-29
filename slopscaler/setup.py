@@ -67,7 +67,7 @@ def try_model(kept):
             said = Model(SimpleNamespace(**kept)).chat([{"role": "user", "content": [
                 {"type": "text", "text": "What shape is in this picture and what colour is it? Answer in one short line."},
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(picture.read_bytes()).decode()}}]}],
-                tries=1, tokens=2000)
+                tries=2)
         except RuntimeError as error:
             return str(error)
     return "" if "red" in said.lower() else f"it answers, but does not seem to see pictures: {said[:120]}"

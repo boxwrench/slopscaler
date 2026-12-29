@@ -167,6 +167,7 @@ def main():
     parser.add_argument("--url", default=kept["url"], help="address of an OpenAI-compatible model server, up to /v1 (now %(default)s)")
     parser.add_argument("--model", default=kept["model"], help="the model's name there; it must be able to see pictures (now %(default)s)")
     parser.add_argument("--key-env", default=kept["key_env"], help="name of the environment variable that holds the API key, if one is needed")
+    parser.add_argument("--together", type=int, default=kept["together"], help="questions your model server answers at the same time (default: 1)")
     parser.add_argument("--workers", type=int, default=kept["workers"], help="browsers that render at the same time (default: up to 4)")
     parser.add_argument("--host", default=kept["host"], help="instead of --url: a second machine, reached with ssh, that runs the model and renders")
     parser.add_argument("--port", type=int, default=kept["port"], help="with --host: the model's port there")

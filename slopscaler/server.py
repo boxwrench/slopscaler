@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS = ROOT / "settings.json"
-DEFAULTS = {"url": "http://127.0.0.1:8080/v1", "model": "", "key_env": "", "host": "", "port": 8097, "provider": "", "service": "", "workers": 0}
+DEFAULTS = {"url": "http://127.0.0.1:8080/v1", "model": "", "key_env": "", "host": "", "port": 8097, "provider": "", "service": "", "workers": 0, "together": 1}   # together: questions the server answers at the same time
 
 
 def say(text):
@@ -30,6 +30,10 @@ def settings(path=SETTINGS):
 
 class Refused(RuntimeError):
     """The server said no in a way that asking again will not change."""
+
+
+class Lost(RuntimeError):
+    """The server works, but the model gave no answer to this one question."""
 
 
 class Model:
@@ -67,7 +71,7 @@ class Model:
         raise RuntimeError("the model server is not answering")
 
     # over the web
-    def web(self, path, body=None, timeout=420):
+    def web(self, path, body=None, timeout=900):
         """One request to the server's address. The key, if any, comes from the environment and is never written down."""
         headers = {"Content-Type": "application/json", "User-Agent": "slopscaler"}
         if self.key_env:
@@ -78,31 +82,33 @@ class Model:
         with urllib.request.urlopen(request, timeout=timeout) as reply:
             return json.loads(reply.read())
 
-    def body(self, messages, tokens):
+    def body(self, messages, effort="low"):
+        """No limit on the length of the answer: one that is cut off is lost, and all the thinking with it."""
         body = {"model": self.name, "messages": messages}
         if self.plain < 1:
-            body["reasoning_effort"] = "low"
+            body["reasoning_effort"] = effort
         if self.plain < 2:
             body["temperature"] = 0.4
-        body["max_tokens" if self.plain < 3 else "max_completion_tokens"] = tokens
         return body
 
-    def ask(self, messages, tokens):
-        """The server's reply as a dict; {} if there was none worth reading."""
+    def ask(self, messages, effort="low", patience=900):
+        """The server's reply as a dict; {} if there was none worth reading, {"slow": True} if it took longer than patience seconds."""
         if self.host:
             self.ready()
-            reply = self.ssh("curl -s -m 420 -H 'Content-Type: application/json' --data-binary @- "
-                             f"127.0.0.1:{self.port}/v1/chat/completions", input=json.dumps(self.body(messages, tokens)))
+            reply = self.ssh(f"curl -s -m {patience} -H 'Content-Type: application/json' --data-binary @- "
+                             f"127.0.0.1:{self.port}/v1/chat/completions", input=json.dumps(self.body(messages, effort)))
+            if reply.returncode == 28:   # curl's word for out of time
+                return {"slow": True}
             try:
                 return json.loads(reply.stdout)
             except ValueError:
                 return {}
         while True:
             try:
-                return self.web("chat/completions", self.body(messages, tokens))
+                return self.web("chat/completions", self.body(messages, effort), timeout=patience)
             except urllib.error.HTTPError as error:
                 said = error.read().decode("utf-8", "replace")[:300]
-                if error.code in (400, 422) and self.plain < 3:   # some servers do not know every extra: leave them out one by one
+                if error.code in (400, 422) and self.plain < 2:   # some servers do not know every extra: leave them out one by one
                     self.plain += 1
                     continue
                 if error.code in (400, 401, 403, 404, 422):
@@ -110,28 +116,37 @@ class Model:
                 say(f"  the model server said {error.code}")
                 return {}
             except (OSError, ValueError) as error:
+                if isinstance(error, TimeoutError) or isinstance(getattr(error, "reason", None), TimeoutError):
+                    return {"slow": True}
                 say(f"  the model server at {self.url} did not answer: {error}")
                 return {}
 
-    def chat(self, messages, tries=4, tokens=12000):
-        """One request. A crash or an empty answer is retried once the server is back."""
+    def chat(self, messages, tries=4, patience=900):
+        """One request. After a crash or an empty answer it is asked again. A model that got lost in thought is told to answer at once."""
+        effort, answered = "low", False
         for attempt in range(tries):
+            reply = self.ask(messages, effort, patience)
             try:
-                choice = self.ask(messages, tokens)["choices"][0]
-                text = choice["message"]["content"]
+                choice = reply["choices"][0]
+                answered, text = True, choice["message"]["content"]
                 if text and text.strip() and choice.get("finish_reason") != "length":   # a cut-off answer is no answer
                     return text.strip()
             except (KeyError, IndexError, TypeError):
                 pass
-            say(f"  no answer (try {attempt + 1} of {tries})")
-            time.sleep(5 * (attempt + 1))
-        raise RuntimeError("the model gave no answer")
+            if reply.get("slow") or answered:
+                answered = True
+                say(f"  the model {'thought for ' + str(patience) + ' s and' if reply.get('slow') else 'thought and'} gave no answer (try {attempt + 1} of {tries}); asking again without thinking")
+                effort = "none"
+            else:
+                say(f"  the model server did not answer (try {attempt + 1} of {tries})")
+                time.sleep(5 * (attempt + 1))
+        raise (Lost if answered else RuntimeError)("the model thinks but gives no answer to this question" if answered else "the model server is not answering")
 
-    def look(self, image, prompt):
-        data = base64.b64encode(Path(image).read_bytes()).decode()
-        return self.chat([{"role": "user", "content": [
-            {"type": "text", "text": prompt},
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}}]}], tokens=8000)
+    def look(self, image, prompt, patience=240):
+        """A question about one picture, or about several."""
+        pictures = [base64.b64encode(Path(i).read_bytes()).decode() for i in (image if isinstance(image, (list, tuple)) else [image])]
+        return self.chat([{"role": "user", "content": [{"type": "text", "text": prompt}, *(
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{data}"}} for data in pictures)]}], patience=patience)
 
     def bench(self, page, name):
         return Bench(self, page, name)
