@@ -78,6 +78,8 @@ bin/slopscaler movie.mp4 --resume                              # happy with it: 
 bin/slopscaler movie.mp4 --resume --plan --about "better words" # not happy: plan again
 ```
 
+No clip in mind? [Scenes to try](IDEAS.md) lists famous ones from old films in the public domain, with descriptions to start from.
+
 To cut a piece out of a longer film first:
 
 ```bash
