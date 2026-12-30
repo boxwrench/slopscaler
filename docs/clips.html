@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slopscaled movie clips</title>
+<meta name="description" content="Six famous film scenes, remade as silly 3D toy cartoons by slopscaler and a small local model.">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#fff,#170b0d);--ink:light-dark(#1b1113,#f8eeee);--soft:light-dark(#66565a,#c2adb0);--red:#b3122b;--link:light-dark(#b3122b,#ff8595)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:1.03rem/1.55 system-ui,sans-serif;overflow-x:clip}
+header,main,footer{padding-inline:max(5vw,16px)}
+header{background:var(--red);color:#fff;padding-block:clamp(28px,4vw,56px)}
+.in{max-width:1160px;margin:auto}
+h1,h2{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",Nunito,system-ui,sans-serif;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+h1{font-size:clamp(2.1rem,7vw,3.25rem);font-weight:900}
+h2{font-size:clamp(1.35rem,3vw,1.8rem);font-weight:800;margin-top:.8rem}
+p{margin:.45rem 0;max-width:62ch}
+header>.in>p{font-size:1.12rem;margin:.7rem 0 1.6rem}
+figure{margin:0}
+video{display:block;width:100%;height:auto;border-radius:18px;background:#000}
+.said{color:var(--soft)}header .said{color:#ffe3e7}
+main{padding-block:clamp(32px,5vw,64px)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,4vw,56px)}
+.wide{grid-column:1/-1}.tall{grid-row:span 2}
+a{color:var(--link)}:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+footer{color:var(--soft);padding-bottom:56px}
+@media(max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}.tall video{max-height:80vh;width:auto;max-width:100%;margin:auto}}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>Famous scenes, remade as toys</h1>
+<p>slopscaler gave each clip and a short description to a small model running at home. It came back with these, original sound included.</p>
+<figure>
+<video controls playsinline preload="none" poster="media/clips/indy.jpg" width="960" height="540" src="media/clips/indy.mp4" aria-label="Raiders of the Lost Ark remake"></video>
+<figcaption><h2>Raiders of the Lost Ark</h2><p class="said">Told: a swordsman shows off with a big curved sword. Indy, tired and not impressed, simply shoots him.</p></figcaption>
+</figure>
+</div></header>
+<main><div class="in grid">
+<figure class="wide">
+<video controls playsinline preload="none" poster="media/clips/step.jpg" width="960" height="540" src="media/clips/step.mp4" aria-label="Step Brothers remake"></video>
+<figcaption><h2>Step Brothers</h2><p class="said">Told: they fight over using a drum set. Keep it chaotic comedy.</p><p>The longest one: 50 shots in 2 minutes 13. One round of feedback took a stray drum kit out of the living room.</p></figcaption>
+</figure>
+<figure class="tall">
+<video controls playsinline preload="none" poster="media/clips/lebowski.jpg" width="720" height="1280" src="media/clips/lebowski.mp4" aria-label="The Big Lebowski remake"></video>
+<figcaption><h2>The Big Lebowski</h2><p class="said">Told: Walter gets angry at poor Donny, who has no idea what's going on.</p><p>Watch for the shoe that never leaves the Dude's lap.</p></figcaption>
+</figure>
+<figure>
+<video controls playsinline preload="none" poster="media/clips/pulp.jpg" width="800" height="800" src="media/clips/pulp.mp4" aria-label="Pulp Fiction remake"></video>
+<figcaption><h2>Pulp Fiction</h2><p class="said">Told: Jules dares Brett to say "what" one more time. Brett says it again.</p></figcaption>
+</figure>
+<figure>
+<video controls playsinline preload="none" poster="media/clips/dirty.jpg" width="960" height="506" src="media/clips/dirty.mp4" aria-label="Dirty Dancing remake"></video>
+<figcaption><h2>Dirty Dancing</h2><p class="said">Told: the girl runs to Swayze and he lifts her up. Keep it romantic.</p></figcaption>
+</figure>
+<figure class="wide">
+<video controls playsinline preload="none" poster="media/clips/dazed.jpg" width="960" height="540" src="media/clips/dazed.mp4" aria-label="Dazed and Confused remake"></video>
+<figcaption><h2>Dazed and Confused</h2><p class="said">Told: they cruise at night, seen through the windshield. The joke is how smooth and laid back Wooderson is.</p><p>Nobody's mouth moves. Somehow he is still laid back.</p></figcaption>
+</figure>
+</div></main>
+<footer><div class="in">
+<p>The model designed every character and place. slopscaler took the cuts, movement and timing from the film. The clips were made while slopscaler was still being improved, some over several tries. Descriptions are shortened here.</p>
+<p>Fan-made, not for sale, and not connected to the films or their makers. The films and their sound belong to their owners. If one of them is yours and you want it gone, <a href="https://github.com/boxwrench/slopscaler/issues">open an issue</a> and it comes down.</p>
+<p><a href="./">About slopscaler</a> · <a href="https://github.com/boxwrench/slopscaler">Get it on GitHub</a></p>
+</div></footer>
+<script>
+document.addEventListener('play',e=>document.querySelectorAll('video').forEach(v=>v!==e.target&&v.pause()),true);
+</script>
+</body>
+</html>

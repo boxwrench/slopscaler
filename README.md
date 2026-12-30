@@ -3,7 +3,7 @@
 Hand it a film clip and a sentence about it. A vision model you choose, small and local if you like, remakes it as a silly 3D toy
 cartoon, cut for cut, **with the original sound**.
 
-**[Watch the examples](https://boxwrench.github.io/slopscaler/)** · version 0.1 · [MIT license](LICENSE)
+**[Watch the examples](https://boxwrench.github.io/slopscaler/)** · **[Six famous scenes](https://boxwrench.github.io/slopscaler/clips.html)** · version 0.1 · [MIT license](LICENSE)
 
 ![His Girl Friday, 1940, beside its remake](docs/media/restaurant.jpg)
 ![Charade, 1963, beside its remake](docs/media/funeral.jpg)
@@ -244,8 +244,9 @@ A `--change` with one redesign took about 4 minutes for a 30-second clip, and 10
   network after setup.
 - **The characters are code that the model wrote.** It runs only in a sandboxed browser page that is not allowed to load anything from the
   internet. Keep the sandbox on unless you have a reason.
-- **Rights.** Remaking a film does not give you rights to it, and the sound is the original. Mind that before you post. The examples here come
-  from films in the public domain in the United States.
+- **Rights.** Remaking a film does not give you rights to it, and the sound is the original. Mind that before you post. The examples in this README
+  and on the front page come from films in the public domain in the United States. The [clips page](https://boxwrench.github.io/slopscaler/clips.html)
+  is fan-made from films that are not; the MIT license does not cover those clips, and they come down if an owner asks.
 
 ## With an agent
 
