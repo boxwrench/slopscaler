@@ -154,6 +154,14 @@ def agree(spine, patience=120):
     return sys.stdin.readline().strip() if ready else ""
 
 
+NEEDED = ('a description of the clip is needed. Ask the owner, do not make it up: who is who, what happens in which order, who holds what, and which joke or '
+          'threat must come across. Then: slopscaler CLIP --about "THEIR WORDS"')
+
+
+def described(assets):
+    return (assets / "about.txt").exists() and bool((assets / "about.txt").read_text().strip())
+
+
 def main():
     if sys.argv[1:2] in (["setup"], ["check"]):
         from .setup import main as prepare
@@ -174,7 +182,7 @@ def main():
     parser.add_argument("--service", default=kept["service"], help="with --host: user service to restart if the model has crashed")
     parser.add_argument("--provider", default=kept["provider"], help=argparse.SUPPRESS)   # an agent on that machine builds short clips of one shot
     parser.add_argument("--version", action="version", version=f"slopscaler {__version__}")
-    parser.add_argument("--about", default="", help="in a sentence or two, what the clip is about and what must come across; kept for --resume")
+    parser.add_argument("--about", default="", help="needed: in a sentence or two, what the clip is about and what must come across; kept for --resume")
     parser.add_argument("--plan", action="store_true", help="stop after the plan, to look it over; go on with --resume")
     parser.add_argument("--resume", action="store_true", help="finish an interrupted run of a clip with cuts, keeping what it made")
     parser.add_argument("--change", default="", help="what to change about a finished remake, in your own words; only that is redone")
@@ -199,14 +207,17 @@ def main():
         return
     if (assets.exists() or final.exists()) and not options.resume:
         parser.error(f"{out} already has a remake; choose another -o, or --resume to finish an interrupted one")
+    if not options.about.strip() and not described(assets):   # asked before anything is made: left alone, models miss the point of a scene
+        if sys.stdin.isatty():
+            print("What is this clip about, and what has to come across? Who is who, who holds what, what is the joke or the threat?")
+            options.about = input("(one or two sentences) > ")
+        if not options.about.strip():
+            parser.error(NEEDED)
     (page / "source").mkdir(parents=True, exist_ok=True)
     for folder in (checks, out / "input", final.parent, out / "draft"):
         folder.mkdir(exist_ok=True)
     if clip.parent != out / "input":
         shutil.copy(clip, out / "input")
-    if not options.about.strip() and not (assets / "about.txt").exists() and sys.stdin.isatty():
-        print("What is this clip about, and what has to come across? Who is who, what is the joke or the threat?")
-        options.about = input("(one or two sentences, or just Enter to let the model work it out) > ")
     if options.about.strip():
         kept = assets / "about.txt"
         if not kept.exists() or kept.read_text().strip() != options.about.strip():   # the same words again change nothing

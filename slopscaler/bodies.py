@@ -12,9 +12,10 @@ import numpy as np
 
 SPOT = """This is one frame of a film. List every person whose body is at least a fifth of the picture height, biggest first, 8 at most.
 Include children and people seen from behind or partly hidden. One line of JSON per person and nothing else:
-{"box": [left, top, right, bottom], "who": "a few words", "pose": "stand" or "sit" or "crouch" or "lie", "faces": "left" or "right" or "viewer" or "away", "glasses": true or false, "legs": true or false}
+{"box": [left, top, right, bottom], "who": "a few words", "pose": "stand" or "sit" or "crouch" or "lie", "faces": "left" or "right" or "viewer" or "away", "glasses": true or false, "legs": true or false, "head": true or false}
 The box is in fractions of the picture from 0 to 1. "faces" is where the face points: "away" means we see the back of the head.
 "legs" is true only if the knees and feet can be seen in the picture, false if a table, another person or the edge of the picture hides them.
+"head" is false if the head is outside the picture, so that only a shoulder, an arm or a leg shows.
 Answer at once: rough boxes are fine, do not measure or check them twice, do not weigh who is who at length."""
 
 
@@ -37,11 +38,11 @@ def spotted(text, size=(896, 504)):
             box = [min(1.0, max(0.0, v)) for v in box]
         except (ValueError, KeyError, TypeError):
             continue
-        if len(box) == 4 and box[2] - box[0] > .02 and box[3] - box[1] >= .18:
+        if len(box) == 4 and box[2] - box[0] > .02 and box[3] - box[1] >= .18 and not re.search(r"\bno (?:people|person|one)\b|\bnobody\b", str(row.get("who")).lower()):
             found.append({"box": box, "who": str(row.get("who") or "")[:60], "pose": row.get("pose") if row.get("pose") in ("sit", "crouch", "lie") else "stand",
                           "faces": row.get("faces") if row.get("faces") in ("left", "right", "away") else "viewer",
                           "glasses": row.get("glasses") if isinstance(row.get("glasses"), bool) else None,
-                          "legs": row.get("legs") if isinstance(row.get("legs"), bool) else None})
+                          "legs": row.get("legs") if isinstance(row.get("legs"), bool) else None, "head": row.get("head") is not False})
     return found[:8]
 
 
@@ -49,6 +50,14 @@ def looks(start, end):
     """The moments at which the model looks at a shot: one, or two if it is long enough for people to move about."""
     span = end - start
     return [start + span / 2] if span < 4 else [start + span * .15, start + span * .75]
+
+
+def owner(face, people):
+    """Which of the people in a look has this face: the box that begins about where the face does and has it inside."""
+    x, y, tall = (face[0] + face[2]) / 2, (face[1] + face[3]) / 2, face[3] - face[1]
+    near = [(abs(p["box"][1] - face[1]) / tall + .3 * abs((p["box"][0] + p["box"][2]) / 2 - x), n) for n, p in enumerate(people)
+            if p["box"][0] <= x <= p["box"][2] and p["box"][1] <= y <= p["box"][3]]
+    return people[min(near)[1]] if near and min(near)[0] < 1.5 else None
 
 
 def relink(frames, patience=2.5):

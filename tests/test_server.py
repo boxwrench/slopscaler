@@ -85,6 +85,40 @@ class ServerTest(unittest.TestCase):
         with Web(answer) as web:
             self.assertEqual(self.model(web.url).chat([], patience=1), "yes")
 
+    def test_a_model_that_repeats_itself_is_stopped_and_one_that_thinks_long_is_not(self):
+        import random
+        words = random.Random(1).choices(["chair", "gun", "left", "still", "box", "maybe", "blue", "seen", "hand", "so", "it", "is", "0.4", "0.71", "face", "door"], k=9000)
+        self.assertFalse(server.stuck(" ".join(words)))
+        self.assertFalse(server.stuck("the same " * 100))
+        self.assertTrue(server.stuck(" ".join(words) + " Wait, let me look at still 2 again." * 500))
+
+        class Handler(BaseHTTPRequestHandler):
+            asked = []
+
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                self.asked.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(200)
+                self.end_headers()
+                send = lambda **delta: self.wfile.write(b"data: " + json.dumps({"choices": [{"delta": delta, "finish_reason": None}]}).encode() + b"\n\n")
+                try:
+                    for _ in range(200000 if len(self.asked) == 1 else 5):
+                        send(reasoning_content="Wait, let me look again. ")
+                    send(content="yes")
+                    send(content=" sir")
+                    self.wfile.write(b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+                except OSError:
+                    self.asked[-1]["hung up"] = True
+        http = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.assertEqual(self.model(f"http://127.0.0.1:{http.server_address[1]}/v1").chat([]), "yes sir")
+        self.assertEqual(len(Handler.asked), 2)
+        self.assertTrue(Handler.asked[0]["hung up"])
+        http.shutdown()
+        http.server_close()
+
     def test_a_busy_server_is_asked_again_and_a_wrong_key_is_not(self):
         with Web(lambda _, n: (503, {}) if n == 1 else (200, said("half", "length")) if n == 2 else (200, said("ok"))) as web:
             self.assertEqual(self.model(web.url).chat([]), "ok")

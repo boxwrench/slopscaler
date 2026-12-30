@@ -7,14 +7,14 @@ import shutil
 import time
 from pathlib import Path
 
-from . import acting
+from . import acting, weapons
 from .spine import parse
 
 ASK = """A toy-cartoon remake of a film scene is finished. The owner watched it and gave feedback. Turn the feedback into changes.
 The idea of the scene: {spine}
 The first picture shows one numbered still per shot of the remake as it is now. The second shows moments of the ORIGINAL film, in order: {original}.
 The remake is a moving cartoon: the app can make people stand, walk, run, jump, be lifted into the air, lift somebody, hug, hit, fall, sit,
-crouch and lie, at any moment and anywhere in the picture.
+crouch, lie, drum, play an instrument and point, at any moment and anywhere in the picture.
 
 CHARACTERS
 {cast}
@@ -94,11 +94,11 @@ def understand(text, movie, letters, places):
             found["size"][parts[0]] = min(2.5, max(.4, float(m.group())))
         elif kind == "FRONT" and len(parts) > 1 and shot and parts[1] in letters:
             found["front"].append((number[0], parts[1]))
-        elif kind == "AGAIN" and shot and shot["wide"]:
+        elif kind == "AGAIN" and shot and shot["wide"] and not (shot.get("front") or {}).get("inside"):
             found["again"][number[0]] = " | ".join(parts[1:])
-        elif kind == "MOVE" and shot and shot["wide"]:
+        elif kind == "MOVE" and shot and shot["wide"] and not (shot.get("front") or {}).get("inside"):
             for row in acting.lines(rest):
-                if isinstance(row.get("t"), (int, float)) and shot["start"] <= row["t"] <= shot["end"] and (read := acting.beat(row, row["t"], letters)):
+                if isinstance(row.get("t"), (int, float)) and shot["start"] <= row["t"] <= shot["end"] and (read := acting.beat(row, row["t"], letters, movie.get("width", 0) / movie.get("height", 1))):
                     found["move"].setdefault(number[0], {}).setdefault(read[0], []).append(read[1])
         elif kind == "STOP":
             found["stop"] += re.findall(r"water|rain|snow|smoke|steam|fire", rest.lower())
@@ -164,7 +164,7 @@ def known(person, shot):
         return person["beats"]
     times, _ = acting.moments(shot["start"], shot["end"])
     near = [min(person["keys"], key=lambda k: abs(k["t"] - t)) for t in times]
-    return [{"t": t, "box": k["box"], "pose": (k.get("act") or {}).get("pose", "stand"), "faces": (k.get("act") or {}).get("faces", "viewer"), "legs": person.get("legs", True)}
+    return [{"t": t, "box": k["box"], "pose": (k.get("act") or {}).get("pose", "stand"), "faces": (k.get("act") or {}).get("faces", "viewer"), "legs": person.get("legs", True), "holds": (k.get("act") or {}).get("holds", []), "up": False}
             for t, k in zip(times, near) if abs(k["t"] - t) < .5]
 
 
@@ -214,6 +214,18 @@ def picture(path):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(Path(path).read_bytes()).decode()}}
 
 
+def upright(people, shot):
+    """Asked for somebody on the floor, the model sees them there from the start. Who stood in the first look and stands again later, stood."""
+    before = {p["who"]: {b["pose"] for b in p.get("beats", [])} for p in shot["people"] if p.get("who")}
+    for who, beats in people.items():
+        later = max((n for n, b in enumerate(beats) if b["pose"] not in ("lie", "fall")), default=-1)
+        if who in before and not {"lie", "fall"} & before[who]:
+            for b in beats[:later]:
+                if b["pose"] in ("lie", "fall"):
+                    b["pose"] = "stand"
+    return people
+
+
 def play(clip, scene, found, spine, letters, model, checks, aspect, words, m):
     """Look at the action of the original again, or play what the owner asked for. Returns what was done, in words."""
     done, describe = [], lambda people: "; ".join(f"{who} " + ", ".join(m.moves(beats)) for who, beats in sorted(people.items()))
@@ -223,6 +235,8 @@ def play(clip, scene, found, spine, letters, model, checks, aspect, words, m):
     jobs = {n - 1: (scene["shots"][n - 1]["start"], scene["shots"][n - 1]["end"]) for n in found["again"]}
     cast = {c: ": ".join(filter(None, spine["cast"][ord(c) - 65])) + "." for c in letters if ord(c) - 65 < len(spine["cast"])}
     seen = acting.follow(clip, jobs, cast, spine["spine"], model, checks, aspect, words) if jobs else {}
+    fires = [f for s in scene["shots"] for f in s.get("fires", [])]
+    seen = weapons.arm({i: upright(people, scene["shots"][i]) for i, people in seen.items()}, scene["shots"], fires)
     for i in jobs:
         if seen.get(i):
             acting.cast_shot(scene["shots"][i], seen[i], aspect)
@@ -236,21 +250,12 @@ def play(clip, scene, found, spine, letters, model, checks, aspect, words, m):
     return done
 
 
-def change(clip, out, model, words):
-    """Carry out the owner's words on a finished remake. Returns False if there was nothing it could do."""
+def work_out(clip, scene, stills, spine, model, page, checks, words):
+    """Ask the model which changes the words mean. stills: one picture of the remake per shot. Returns what understand() found, with the answer as "text"."""
     from . import movie as m
-    began = time.time()
-    page, checks = out / "assets" / "page", out / "assets" / "checks"
-    final = out / "final" / f"{Path(clip).stem}-remake.mp4"
-    scene, notes = load(page), out / "assets" / "spine.txt"
-    spine = parse(notes.read_text()) if notes.exists() else parse("")
-    letters = sorted(p.stem for p in (page / "cast").glob("*.js"))
-    places = sorted(p.stem for p in (page / "sets").glob("*.js"))
-    name = lambda c: ": ".join(spine["cast"][ord(c) - 65][:2]) if len(c) == 1 and ord(c) - 65 < len(spine["cast"]) else "a character"
+    letters, places = designs(page)
     aspect = scene["width"] / scene["height"]
-    m.say("1. working out what to change")
-    stills = [m.grab(final, (s["start"] + s["end"]) / 2, checks / f"now-{i}.jpg", size=(480, round(480 / aspect / 2) * 2))
-              for i, s in enumerate(scene["shots"])]
+    name = lambda c: ": ".join(spine["cast"][ord(c) - 65][:2]) if len(c) == 1 and ord(c) - 65 < len(spine["cast"]) else "a character"
     where = {p: ", ".join(str(n) for n, s in enumerate(scene["shots"], 1) if s["set"] == p) for p in places}
     times = [s["start"] + (s["end"] - s["start"]) * (k + .5) / count for s in scene["shots"]
              for count in [max(1, round(12 * (s["end"] - s["start"]) / scene["duration"]))] for k in range(count)]
@@ -268,33 +273,64 @@ def change(clip, out, model, words):
             + ". The owner means somebody else in that shot, who is drawn as the wrong person. Give all the lines again, corrected.")
         found = understand(answer, scene, letters, places)
         found["who"] = [w for w in found["who"] if w not in pointless(found, scene)]
-    (out / "assets" / "change.txt").write_text(f"{words}\n\n{answer}\n")
     for wish in found["cannot"]:
         m.say(f"  cannot do: {wish}")
+    return {**found, "text": answer}
+
+
+def designs(page):
+    return [sorted(p.stem for p in (page / part).glob("*.js")) for part in PARTS]
+
+
+def carry_out(clip, scene, found, spine, model, maker, words):
+    """Make the changes in the scene and the designs. Returns what was done, in words; the scene is not saved yet."""
+    from . import movie as m
+    page, checks, aspect = maker.page, maker.checks, scene["width"] / scene["height"]
+    letters, places = designs(page)
+    done = rearrange(scene, found) + play(clip, scene, found, spine, letters, model, checks, aspect, words, m)
+    done += [f"{part}: {wish}" for part, wish in found["design"].items()]
+    for line in done:
+        m.say("  " + line)
+    if found["design"]:
+        m.say(f"  redesigning {len(found['design'])} of {len(letters) + len(places)} designs")
+    for part, wish in found["design"].items():
+        kind = "cast" if part in letters else "sets"
+        described = (page / kind / f"{part}.txt")
+        text = described.read_text() if described.exists() else ""
+        width = 10 * aspect
+        task = m.TOY.format(notes=text) if kind == "cast" else m.set_task(text, width, next((s["front"] for s in scene["shots"] if s["set"] == part and m.inside(s)), None), any(s.get("night") for s in scene["shots"] if s["set"] == part))
+        prompt = [{"type": "text", "text": CHANGE.format(task=task, code=(page / kind / f"{part}.js").read_text(), wish=wish)}]
+        if (checks / f"look-{part}.jpg").exists():
+            prompt[0]["text"] += "\nThe picture shows how it looks in the film. Add nothing to a place that cannot be seen there."
+            prompt.append(picture(checks / f"look-{part}.jpg"))
+        maker.design(kind, part, prompt, again=True)
+    return done
+
+
+def change(clip, out, model, words):
+    """Carry out the owner's words on a finished remake. Returns False if there was nothing it could do."""
+    from . import movie as m
+    began = time.time()
+    page, checks = out / "assets" / "page", out / "assets" / "checks"
+    final = out / "final" / f"{Path(clip).stem}-remake.mp4"
+    scene, notes = load(page), out / "assets" / "spine.txt"
+    spine = parse(notes.read_text()) if notes.exists() else parse("")
+    aspect = scene["width"] / scene["height"]
+    m.say("1. working out what to change")
+    stills = [m.grab(final, (s["start"] + s["end"]) / 2, checks / f"now-{i}.jpg", size=(480, round(480 / aspect / 2) * 2))
+              for i, s in enumerate(scene["shots"])]
+    found = work_out(clip, scene, stills, spine, model, page, checks, words)
+    (out / "assets" / "change.txt").write_text(f"{words}\n\n{found['text']}\n")
     kept = keep(out, final)
     try:
-        done = rearrange(scene, found) + play(clip, scene, found, spine, letters, model, checks, aspect, words, m)
-        for line in done + [f"{part}: {wish}" for part, wish in found["design"].items()]:
-            m.say("  " + line)
-        if not done and not found["design"]:
+        maker = m.open_page(model, clip, page, checks)
+        m.say("2. changing it")
+        if not carry_out(clip, scene, found, spine, model, maker, words):
             m.say("  NOTHING WAS CHANGED: the film is as it was")
             shutil.rmtree(kept)
             return False
         save(page, scene)
-        maker = m.open_page(model, clip, page, checks)
-        if found["design"]:
-            m.say(f"2. redesigning {len(found['design'])} of {len(letters) + len(places)} designs")
-        for part, wish in found["design"].items():
-            kind = "cast" if part in letters else "sets"
-            described = (page / kind / f"{part}.txt")
-            text = described.read_text() if described.exists() else ""
-            width = 10 * aspect
-            task = m.TOY.format(notes=text) if kind == "cast" else m.SET.format(notes=text, width=width, left=-width / 2, right=width / 2)
-            prompt = [{"type": "text", "text": CHANGE.format(task=task, code=(page / kind / f"{part}.js").read_text(), wish=wish)}]
-            if (checks / f"look-{part}.jpg").exists():
-                prompt[0]["text"] += "\nThe picture shows how it looks in the film."
-                prompt.append(picture(checks / f"look-{part}.jpg"))
-            maker.design(kind, part, prompt, again=True)
+        maker.bench.push(page / "movie.js")
         m.keep_designs(out)
         m.say("3. rendering")
         m.finish(clip, out, model, maker, scene, spine, final)

@@ -86,10 +86,11 @@ ffmpeg -ss 00:12:30 -t 25 -i film.mp4 -c:v libx264 -c:a aac movie.mp4
 
 ## Writing a good summary
 
-This matters more than any setting. Left alone, models often miss the point of a scene. Say:
+A summary is required, and it matters more than any setting. Left alone, models miss the point of a scene or take a sword for a whip. Say:
 
 - **who is who**, with something to tell them by: "the editor in the light suit", "her meek fiancé in the dark one";
 - **what happens**, in order;
+- **who holds what**, if it matters: a sword, a gun, a whip;
 - **what must come across**: the joke, the threat, the trick.
 
 | Weak | Better |
@@ -114,7 +115,7 @@ version is kept in `draft/versions/`.
 
 | Option | What it does |
 |---|---|
-| `--about "..."` | what the clip is about. Kept for later runs of the same project. New words mean a new plan and new characters. |
+| `--about "..."` | needed: what the clip is about. Kept for later runs of the same project. New words mean a new plan and new characters. |
 | `--plan` | stop after the plan |
 | `--resume` | finish an interrupted run, keeping every answer and design it already has |
 | `--change "..."` | change a finished remake |
@@ -154,12 +155,14 @@ python3 -m http.server -d projects/movie/assets/page     # then open http://loca
    [Whisper](https://github.com/SYSTRAN/faster-whisper) writes down what is said, in English.
 2. **Plan.** The model gets stills, the dialogue and your summary, and writes down the main idea, what must be there, what may go wrong,
    and a cast of up to six. It also names the one object the scene turns on, if there is one.
-3. **Look.** For each wide shot the model lists who is where, how they stand or sit, which way they face, and whether their legs can
+3. **Look.** Every shot is placed first: which room or street it is in, and what is really there. The plan is corrected against that, so
+   that something from one place does not turn up in another. The model also checks what people hold and when a gun is fired. For each shot the model lists who is where, how they stand or sit, which way they face, and whether their legs can
    be seen. The tracker then follows everybody in their own box. The depth map decides who stands in front of whom. If somebody
    suddenly wears different clothes, the model is asked to look again.
 4. **Design.** The model writes one small three.js module per character and per place, from a kit of toy parts with a face that can act. Each
    is tried in a browser at once; if it does not run or hides the face, the model gets one chance to fix it. If that fails too, a
    plain stand-in takes its place.
+   Before the long rendering the model judges a few stills and gets one repair.
 5. **Render.** slopscaler, not the model, does the cuts, framing, expressions, gestures and timing, from the measurements. Headless
    browsers draw 24 pictures a second at 1280 pixels wide, and the clip's own sound goes underneath.
 6. **Check.** The model looks at stills of the result and says which points of the plan come across. This is only a report and not a
@@ -173,10 +176,10 @@ model is enough.
 It must accept pictures and be decent at writing JavaScript. It gets up to about a dozen stills in one picture at a time, and its answers can run to
 16,000 tokens including its thinking, so give it 32,000 tokens of context or more.
 
-**Tried so far:** one model, NemoChonk Nano (Mistral 5 Nano, a CROWN build), on a mini PC. Everything else is untested, and reports
+**Tried so far:** one model, NemoChonk Nano (Mistral 5 Nano, a CROWN build), on a mini PC and on a desktop graphics card. Everything else is untested, and reports
 are welcome.
 
-slopscaler talks plain `POST /chat/completions` with pictures as `image_url` data, one request at a time. If a server does not know
+slopscaler talks plain `POST /chat/completions` with pictures as `image_url` data, one request at a time unless you set `--together`. If a server does not know
 `reasoning_effort`, `temperature` or `max_tokens`, it is asked again without them. Usual addresses:
 
 | Server | Address |
@@ -198,12 +201,19 @@ speed decides.
 | 60 s | 11 | 40 min |
 | 90 s | 13 | 47 min |
 
-A `--change` with one redesign took about 4 minutes for a 30-second clip.
+With the model on a desktop graphics card and `--together 3`, a clip of 133 seconds with 50 shots took about 40 minutes, in two parts
+because that run was interrupted once.
+
+A `--change` with one redesign took about 4 minutes for a 30-second clip, and 10 minutes for the one of 133 seconds. Expect to want one round of it.
 
 ## Known weak spots
 
 - **Who is who.** The model sometimes gives one person two names, or two people one, above all when they dress alike.
-- **Actions with things.** A sneeze, a phone call or a handed-over ring often does not read.
+- **Actions with things.** Swords, guns and drumsticks are drawn in the hand, but may float beside it for a moment. A sneeze, a phone call or
+  a handed-over ring often does not read.
+- **Mouths** move only as far as the tracker sees them, so small or dark faces talk with closed mouths.
+- **People in a car** sit behind its windscreen, but the street does not move.
+- **Somebody missing.** Now and then a person is absent from a shot, or appears a second time, much too small.
 - **Colours of clothes** can come out wrong, for example a light suit as a dark one.
 - **High camera angles.** People seen from above may hover.
 - **Big crowds.** Only people who matter get their own design; small people in the background are left out.
@@ -269,7 +279,8 @@ bin/slopscaler-measure clip.mp4 -o folder          # the measurements alone
 | `slopscaler/spine.py` | the plan: idea, cast, effects, key object |
 | `slopscaler/movie.py` | the run from plan to video, with most of the prompts |
 | `slopscaler/bodies.py` | everybody in a wide shot: boxes, joints, depth order |
-| `slopscaler/acting.py` | action: who runs, jumps, lifts or fights, and when |
+| `slopscaler/places.py` | which shot is in which place, what stands in front of people, and the summary checked against all of it |
+| `slopscaler/acting.py` | action: who runs, jumps, lifts, drums or fights, and when |
 | `slopscaler/feedback.py` | `--change` and `--undo` |
 | `slopscaler/stage/` | the web page that plays a remake, and the script that renders it |
 | `slopscaler.js`, [`SCHEMA.md`](SCHEMA.md) | use the measurements in your own three.js scene |

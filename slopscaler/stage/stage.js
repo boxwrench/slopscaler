@@ -129,11 +129,23 @@ export class Place {
     for (let i = 0; i < p.count; i++) { const c = b.clone().lerp(a, clamp(p.getY(i) / H + .5, 0, 1)); cs.push(c.r, c.g, c.b); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); m.position.z = -30; m.userData.sky = true; this.group.add(m);
   }
+  vehicle(spec) {   // people sit in it and are seen through its windscreen, which is where the clip has it
+    const W = this.W, [l, t, r, b] = spec.glass, x0 = (l - .5) * W, x1 = (r - .5) * W, y1 = (.5 - t) * H, y0 = (.5 - b) * H, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, g = new THREE.Group();
+    const paint = K.shiny(color(spec.paint, 0x8a96a0)), trim = K.shiny(0x15181c), seat = K.cloth(0x4a4640), put = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; }, deep = y0 + 6.2;
+    put(K.roundBox(w * 1.02, h * .62, .4, .3, seat), cx, y0 + h * .28, -3.6); for (const s of [-1, 1]) put(K.roundBox(w * .17, h * .24, .4, .2, seat), cx + s * w * .25, y0 + h * .66, -3.6);   // the back seat
+    put(K.roundBox(w * 1.26, deep, 1.2, .5, paint), cx, y0 - deep / 2, 22); put(K.roundBox(w * 1.12, .22, .5, .1, trim), cx, y0 + .02, 22.8);
+    if (spec.stripe) put(K.roundBox(w * .11, deep, .3, .1, K.shiny(color(spec.stripe, 0x202020))), cx, y0 - deep / 2 - .12, 22.7);
+    g.add(tube([[x0 + w * .05, y1 - .05, 22], [cx, y1 + .16, 22], [x1 - w * .05, y1 - .05, 22]], .2, paint)); for (const s of [-1, 1]) g.add(capsule([cx + s * w * .55, y0, 22], [cx + s * w * .45, y1 - .05, 22], .17, .15, paint));
+    put(K.roundBox(w * .13, h * .1, .2, .08, trim), cx, y1 - h * .12, 21); const wheel = put(new THREE.Mesh(new THREE.TorusGeometry(h * .27, .09, 12, 40), trim), x1 - w * .22, y0 + h * .04, 20.5); wheel.rotation.x = -.5;
+    g.traverse(o => { o.castShadow = false; }); return g;
+  }
   before(spec) {   // put what stands before the people where this shot has it: its top edge at spec.top, and never higher than the chest
-    const b = new THREE.Box3().setFromObject(this.near); if (!spec || b.isEmpty()) return null;
+    if (spec?.inside) return this.vehicle(spec); const b = new THREE.Box3().setFromObject(this.near); if (!spec || b.isEmpty()) return null;
     const parts = this.near.children.map(m => new THREE.Box3().setFromObject(m)), main = parts.reduce((a, c) => (c.max.x - c.min.x) * (c.max.y - c.min.y) > (a.max.x - a.min.x) * (a.max.y - a.min.y) ? c : a);   // the table, not the bottle on it
     const g = new THREE.Group(), flat = Math.min(1, 3 / Math.max(.01, b.max.z - b.min.z)); g.add(this.near); this.near.scale.z = flat;
-    this.near.position.set(0, (.5 - clamp(spec.top, .45, .95)) * H - main.max.y, 24 - b.max.z * flat); return g;
+    if (spec.open) for (const [i, c] of parts.entries()) if (c.max.y > 0 && Math.abs(c.max.x + c.min.x) / 2 < 3.6) this.near.children[i].visible = false;   // nothing may hang or stand before the face of whoever sits behind it
+    if (spec.behind) { const s = .8; this.near.scale.set(s, s, flat * s); this.near.position.set(0, spec.open === false ? -H * .47 - Math.max(b.min.y, main.min.y) * s : -H * .5 * (1 - s), -4.2 - b.max.z * flat * s); return g; }   // it stands in the place, but nobody is behind it
+    this.near.position.set(0, spec.open ? 0 : (.5 - clamp(spec.top, .45, .95)) * H - (spec.open ? 0 : main.max.y), 24 - b.max.z * flat); return g;
   }
   finish() { this.group.updateWorldMatrix(true, true); const b = new THREE.Box3(); for (const c of [...this.group.children]) { if (c.userData.sky) continue; b.setFromObject(c); if (b.max.z > -4) c.position.z -= b.max.z + 4; if (b.min.z < -28) c.position.z += -28 - b.min.z > 20 ? 0 : -28 - b.min.z; } return this; }
 }
@@ -143,6 +155,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffe
 const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 5, -5, .1, 100); camera.position.z = 40;
 const light = K.look(renderer, scene, { bg: 0x9fc3e0, exposure: 1.0, key: 0xfff4e2, keyI: 2.3, fill: 0xdce8ff, fillI: .8, rim: 0xffffff, rimI: 1.5, hemi: .75, keyDir: [-5, 8, 12] });
 Object.assign(light.key.shadow.camera, { left: -13, right: 13, top: 11, bottom: -11, near: .5, far: 60 }); light.key.shadow.camera.updateProjectionMatrix(); light.key.shadow.mapSize.set(2048, 2048);
+
+const LAMPS = { day: { key: [0xfff4e2, 2.3], fill: [0xdce8ff, .8], rim: [0xffffff, 1.5], hemi: .75 }, night: { key: [0xb9ccff, 1.05], fill: [0xffd9a8, .4], rim: [0xbcd0ff, 2.2], hemi: .42 } };
+const lamps = night => { const o = LAMPS[night ? 'night' : 'day']; for (const n of ['key', 'fill', 'rim']) { light[n].color.setHex(o[n][0]); light[n].intensity = o[n][1]; } light.hemi.intensity = o.hemi; };
 
 // a squint narrows the eyes but never shuts them; only a real blink, both eyes together, closes them
 const lids = (l, r) => { const both = Math.max(l, r); if (both < .22) return [both, both]; return apart(l, r, 1.5).map(v => .66 + .32 * clamp(v, 0, 1)); };
@@ -161,12 +176,30 @@ function sample(keys, t) {   // keys: [{t, ...}]; null when the person has not b
 function stretch(mesh, a, b, r) { const d = b.clone().sub(a), L = Math.max(.01, d.length()); mesh.position.copy(a).add(b).multiplyScalar(.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); mesh.scale.set(r, L / 2 + r * .6, r); }
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
+const STICK = K.cloth(0xe8cf9a), STEEL = K.shiny(0xdfe6ea), IRON = K.shiny(0x2b2d33), WOOD = K.cloth(0x6b3f22), LEATHER = K.cloth(0x4a2b18), GOLD = K.cloth(0xc99a2e), FLASH = new THREE.MeshBasicMaterial({ color: 0xffe27a }), HOT = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const PLAY = { silver: false, chair: false };   // what the words about the clip ask for
+const TOOLS = {   // what a hand can hold, pointing up from the hand; 1 is the length of a torso. Bigger than life, so that it reads
+  blade: g => { const p = [[0, .2], [.03, .7], [.12, 1.2], [.34, 1.72]]; for (let i = 0; i < 3; i++) { const b = K.capsule([p[i][0], p[i][1], 0], [p[i + 1][0], p[i + 1][1], 0], [.075, .1, .1][i], [.1, .1, .02][i], STEEL); b.scale.z = .4; g.add(b); } g.add(K.capsule([-.22, .17, 0], [.22, .17, 0], .05, .05, GOLD), K.capsule([0, -.2, 0], [0, .15, 0], .055, .055, WOOD)); },
+  gun: g => { const M = PLAY.silver ? STEEL : IRON; g.add(K.capsule([0, .02, 0], [0, .62, 0], PLAY.silver ? .085 : .06, PLAY.silver ? .08 : .055, M), K.capsule([0, .0, 0], [0, .24, 0], .1, .1, M), K.capsule([0, 0, 0], [-.24, -.08, 0], .07, .085, WOOD)); g.muzzle = .7; },
+  rifle: g => { g.add(K.capsule([0, .1, 0], [0, 1.5, 0], .055, .05, IRON), K.capsule([0, -.55, 0], [0, .6, 0], .11, .07, WOOD)); g.muzzle = 1.58; },
+  stick: g => g.add(K.capsule([0, -.2, 0], [0, 1.4, 0], .06, .09, WOOD)),
+  whip: g => { for (const [r, x, a] of [[.27, 0, 0], [.23, .05, .5], [.3, -.04, -.4]]) { const m = new THREE.Mesh(new THREE.TorusGeometry(r, .035, 10, 36), LEATHER); m.position.set(x, .22, .04 * a); m.rotation.set(a * .5, a, 0); g.add(m); } g.add(K.capsule([0, -.1, 0], [0, .16, 0], .055, .055, LEATHER)); } };
+class Grip {   // what one hand holds
+  constructor(parent) { this.g = new THREE.Group(); parent.add(this.g); this.made = {}; }
+  show(kind, hand, along, size, fired, t, mirror) {
+    for (const [k, g] of Object.entries(this.made)) g.visible = k === kind; if (!TOOLS[kind]) return; let g = this.made[kind];
+    if (!g) { g = this.made[kind] = new THREE.Group(); TOOLS[kind](g); if (g.muzzle) { const f = g.flash = new THREE.Group(); for (let i = 0; i < 7; i++) { const a = (i - 3) * .42; f.add(K.capsule([0, 0, 0], [Math.sin(a) * .5, Math.cos(a) * (.55 + .3 * (i % 2)), 0], .1, .01, FLASH)); } f.add(K.blob(.17, .17, .17, HOT)); f.position.set(0, g.muzzle, .1); g.add(f); g.puffs = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xe9e6df, transparent: true, depthWrite: false })); g.add(m); return m; }); } this.g.add(g); }
+    const d = along.clone().setZ(0); if (d.length() < .01) d.set(0, 1, 0); g.position.copy(hand).add(V(0, 0, .25 * size)); g.quaternion.setFromUnitVectors(V(0, 1, 0), kind === 'whip' ? V(0, -1, 0) : d.normalize()); g.scale.set(size * (mirror ? -1 : 1), size, size);
+    if (g.muzzle) { const p = t - (fired ?? 1e9); g.flash.visible = p >= -.02 && p < .13; g.puffs.forEach((m, i) => { m.visible = p > .06 && p < 1.1; m.position.set((i - 1) * .12 + .1 * p, g.muzzle + .15 + (.3 + .25 * i) * p, .1); m.scale.setScalar(.1 + .22 * p); m.material.opacity = .65 * Math.max(0, 1 - p / 1.1); }); }
+  }
+  hide() { for (const g of Object.values(this.made)) g.visible = false; }
+}
 class Actor {   // one person in one shot
   constructor(toy, data, wide, W, depth) { this.T = toy; this.d = data; this.wide = wide; this.W = W; this.z = depth; this.g = new THREE.Group(); this.g.add(toy.head); const ball = m => { const b = K.blob(1, 1, 1, m, { seg: 24 }); this.g.add(b); return b; };
-    this.neck = ball(toy.skinMat);
+    this.neck = ball(toy.skinMat); this.grips = [new Grip(this.g), new Grip(this.g)];
     if (wide) { this.suit = toy.body.children.length && data.who ? toy.body : null; if (this.suit) this.g.add(this.suit);
-      this.torso = K.roundBox(2, 2, 1.3, .55, toy.top); this.hips = ball(toy.bottom); this.g.add(this.torso); this.limbs = [0, 1].map(() => ({ ua: ball(toy.top), fa: ball(toy.top), hand: ball(toy.hand), th: ball(toy.bottom), sh: ball(toy.bottom), foot: ball(toy.shoes) })); }
-    else { this.g.add(toy.body); this.limbs = [0, 1].map(() => ({ ua: ball(toy.top), fa: ball(toy.top), hand: ball(toy.hand) })); this.g.add(toy.prop); }
+      this.torso = K.roundBox(2, 2, 1.3, .55, toy.top); this.hips = ball(toy.bottom); this.g.add(this.torso); this.limbs = [0, 1].map(() => ({ ua: ball(toy.top), fa: ball(toy.top), hand: ball(toy.hand), stick: ball(STICK), th: ball(toy.bottom), sh: ball(toy.bottom), foot: ball(toy.shoes) })); }
+    else { this.g.add(toy.body); this.limbs = [0, 1].map(() => ({ ua: ball(toy.top), fa: ball(toy.top), hand: ball(toy.hand), stick: ball(STICK) })); this.g.add(toy.prop); }
   }
   fit() {   // how big this person really is; it changes only when the skeleton and the outline agree
     const med = a => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; }, ks = this.d.keys, js = ks.filter(k => k.joints), W = this.W;
@@ -178,24 +211,34 @@ class Actor {   // one person in one shot
     return { hips, whole: clamp(shape / .3, 1.3, 2.3), torso: t => T * now(t), tall: t => B * now(t) };   // whole: a wide outline is only the top of somebody
   }
   at(j) { return V((j[0] - .5) * this.W, (.5 - j[1]) * H, 0); }
-  draw(t) { const k = sample(this.d.keys, t); this.g.visible = !!k; if (!k) return; if (!this.wide) return this.close(k); if (k.act?.pose === 'lie') return this.flat(k, t); this.g.rotation.z = this.g.position.x = 0; this.full(k, t); }
+  draw(t) { const k = sample(this.d.keys, t); this.g.visible = !!k; if (!k) return; if (!this.wide) return this.close(k, t); if (k.act?.pose === 'lie') return this.flat(k, t); this.g.rotation.z = this.g.position.x = 0; this.full(k, t); }
   flat(k, t) {   // somebody who lies: the standing figure, drawn round the origin and laid on its side, head to the left
-    const [l, u, r, d] = k.box, long = Math.min(9.4, Math.max((r - l) * this.W, (d - u) * H)), w = long * .4 / this.W, h = long / H;
-    this.full({ z: k.z, box: [.5 - w / 2, .5 - h / 2, .5 + w / 2, .5 + h / 2], act: { ...k.act, pose: 'stand', faces: 'viewer' } }, k.act.dead ? 0 : t);
+    const [l, u, r, d] = k.box, long = Math.min(9.4, Math.max((r - l) * this.W, (d - u) * H, k.played ? 3.9 * k.size * H : 0)), w = long * .4 / this.W, h = long / H;
+    this.full({ z: 0, box: [.5 - w / 2, .5 - h / 2, .5 + w / 2, .5 + h / 2], act: { ...k.act, pose: 'stand', faces: 'viewer', holds: [] } }, k.act.dead ? 0 : t);
     if (k.act.dead) this.T.pose({ smile: 0, lidL: 0, lidR: 0 });
-    this.g.rotation.z = Math.PI / 2; this.g.position.set(((l + r) / 2 - .5) * this.W, (.5 - (u + d) / 2) * H, 27);   // on top of a bed or coffin, not under it
+    this.g.rotation.z = Math.PI / 2; this.g.position.set(((l + r) / 2 - .5) * this.W, (.5 - (u + d) / 2) * H, Math.min(27, k.played ? k.z : 27));   // on top of a bed or coffin, not under it
   }
-  close(k) {
+  close(k, t = 0) {
     const T = this.T, b = k.box, h = k.head, r = Math.PI / 180 * 1.5, s = (b[3] - b[1]) * H * 1.4 / (2 * T.h), x = ((b[0] + b[2]) / 2 - .5) * this.W, chin = (.5 - b[3]) * H;
     T.head.scale.setScalar(s); T.head.rotation.set(h.pitch * r, h.yaw * r, h.roll * r, 'YXZ'); let y = chin + T.h * s * .97; y = Math.max(y, -H / 2 + T.h * s * 1.12); y = Math.min(y, H / 2 - T.h * s * .82);
     T.head.position.set(x, y, this.z + 2); T.pose(acted(k.kit, h.pitch * r));
     const X = this.rest ??= { x, y, s }; const bx = mix(X.x, x, .75), by = mix(X.y, y, .55) - T.h * X.s * .98, bs = X.s;
     T.body.scale.setScalar(bs); T.body.position.set(bx, by, this.z - 1.2 * bs); T.body.rotation.set(0, h.yaw * r * .3, clamp((x - X.x) * -.03, -.12, .12));
     stretch(this.neck, V(bx, by - .5 * bs, this.z - .9 * bs), V(x, y - .55 * T.h * s, this.z + 2 - .35 * s), .4 * bs);
-    let held = false; this.limbs.forEach((L, i) => { const j = k.joints, w = j?.[15 + i], up = w && w[2] > .3 && w[1] < 1.3; L.ua.visible = L.fa.visible = L.hand.visible = !!up; if (!up) return;
+    let held = false; if (k.busy) { this.limbs.forEach((L, i) => {   // the hands work where they can be seen, whatever the tracker made of them
+        const sx = i ? 1 : -1, w = Math.sin(2 * Math.PI * (2.4 * t + i / 2)), drum = k.busy === 'drum', one = ['point', 'swing', 'aim'].includes(k.busy), on = !one || i === 1; for (const m of [L.ua, L.fa, L.hand]) m.visible = on; L.stick.visible = drum; if (!on) return; const sd = k.side ?? 1, up = k.busy === 'up';
+        const S = V(bx + sx * sd * 1.6 * bs, by - 1.1 * bs, this.z), low = Math.max(by - 2.6 * bs, -H / 2 + 1.1), W0 = up ? V(clamp(bx + sx * 2.1 * bs, -this.W / 2 + .5 * bs, this.W / 2 - .5 * bs), by + (.35 + .08 * w) * bs, this.z + 3) : k.busy === 'swing' ? V(bx + sd * (2.5 - .5 * w) * bs, by + (-.6 + 1.9 * w) * bs, this.z + 3) : k.busy === 'point' || k.busy === 'aim' ? V(bx + sd * (k.busy === 'aim' ? 2.7 : 2.9 + .25 * w) * bs, by - .7 * bs, this.z + 3) : V(bx + sx * (drum ? 1.9 : 1.2) * bs, low + (drum ? 1.9 * Math.max(0, w) : .2 * w) * bs, this.z + 3), E = S.clone().add(W0).multiplyScalar(.5).add(V(sx * sd * .6 * bs, -.6 * bs, .5));
+        stretch(L.ua, S, E, .5 * bs); stretch(L.fa, E, W0, .4 * bs); L.hand.position.copy(W0); L.hand.scale.setScalar(.42 * bs); if (drum) stretch(L.stick, W0, W0.clone().add(V(-sx * 1.1 * bs, (.2 + 1.1 * Math.max(0, w)) * bs, .4)), .1 * bs); if (i) this.grips[0].show(k.holds?.[0], W0, k.busy === 'swing' ? V(sd * (.5 - .5 * w), .5 + .5 * w, 0) : k.busy === 'aim' ? V(sd, .06, 0) : W0.clone().sub(E), 1.9 * bs, k.fired, t, sd < 0); }); T.prop.visible = false; return; }
+    this.grips.forEach(g => g.hide());
+    this.limbs.forEach((L, i) => { L.stick.visible = false; const j = k.joints, w = j?.[15 + i], up = w && w[2] > .3 && w[1] < 1.3; L.ua.visible = L.fa.visible = L.hand.visible = !!up; if (!up) return;
       const sx = j[11 + i][0] < j[12 - i][0] ? -1 : 1, S = V(bx + sx * 1.6 * bs, by - 1.1 * bs, this.z), W0 = this.at(w).setZ(this.z + 3), E = S.clone().add(W0).multiplyScalar(.5).add(V(sx * .5 * bs, -.9 * bs, .5));
       stretch(L.ua, S, E, .5 * bs); stretch(L.fa, E, W0, .4 * bs); L.hand.position.copy(W0); L.hand.scale.setScalar(.42 * bs); if (!held) { held = true; T.prop.position.copy(W0); T.prop.position.z += .3 * bs; T.prop.scale.setScalar(bs); } });
     T.prop.visible = held;
+  }
+  sitting(k, Q, up, size, wide, spin, z) {   // a chair for whoever sits, if the scene has one: the back shows behind the shoulders
+    const on = PLAY.chair && ['sit', 'hurt'].includes(k.act?.pose) && !(k.act.faces === 'away' && k.box[3] > .95); if (!this.seat) { if (!on) return; const c = this.seat = new THREE.Group(), m = K.cloth(0xb98a4a), d = K.cloth(0x7a5a30), back = K.roundBox(1.5, 1.35, .16, .12, m), pan = K.roundBox(1.5, .2, 1., .08, m);
+      back.position.set(0, .55, -.62); pan.position.set(0, -.32, 0); c.add(back, pan); for (const s of [-1, 1]) for (const q of [-.4, .4]) c.add(K.capsule([s * .6, -.35, q], [s * .66, -1.7, q], .06, .05, d)); this.g.add(c); }
+    this.seat.visible = on; if (!on) return; const f = { left: -1, right: 1 }[k.act.faces] ?? 0; this.seat.position.copy(Q).add(V(-f * .42 * size, 0, 0)).setZ(z + (k.act.faces === 'away' ? 1.2 : -.6)); this.seat.scale.set(size * (f ? .62 : .82), size, size * .5); this.seat.rotation.y = k.act.faces === 'away' ? Math.PI : 0;
   }
   full(k, t) {
     if (k.head && Math.abs(k.head.yaw) < 40) k = { ...k, act: { ...(k.act ?? { pose: 'stand' }), faces: 'viewer' } };   // the tracked face knows better than the note
@@ -215,12 +258,12 @@ class Actor {   // one person in one shot
     const turned = { left: -.7, right: .7, away: Math.PI }[k.act?.faces] ?? 0, spin = k.joints && !played ? 0 : turned;
     const hs = size * .46, R = size * .15, wide = clamp(p(11).distanceTo(p(12)), size * .62, size * .95);
     this.torso.position.copy(S).add(Q).multiplyScalar(.5); this.torso.quaternion.setFromUnitVectors(V(0, 1, 0), up); this.torso.scale.set(wide * .62, Math.max(size, S.distanceTo(Q)) * .62, size * .36); if (this.suit) { const long = S.distanceTo(Q); this.torso.visible = false; this.suit.position.copy(S).addScaledVector(up, long * .16); this.suit.quaternion.copy(this.torso.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), spin)); this.suit.scale.set(wide * .3, Math.max(size, long) * .26, size * .27); }
-    this.hips.position.copy(Q); this.hips.scale.set(wide * .5, size * .24, size * .32);
+    this.sitting(k, Q, up, size, wide, spin, z); this.hips.position.copy(Q); this.hips.scale.set(wide * .5, size * .24, size * .32);
     const ear = (j[7][0] + j[8][0]) / 2, turn = { left: -1.1, right: 1.1, viewer: 0, away: 2.7 }[k.act?.faces], yaw = k.head ? k.head.yaw * Math.PI / 120 : turn === 2.7 || (turn !== undefined && (!k.joints || played)) ? turn : clamp((j[0][0] - ear) * this.W / hs * 1.5, -1.25, 1.25), C = S.clone().addScaledVector(nod, hs * T.h * 1.02 + R * .4); C.z = z + .5; this.g.position.y = Math.min(0, H / 2 - .15 - C.y - T.h * hs * 1.12); T.head.position.copy(C); T.head.scale.setScalar(hs);
     const tip = clamp(((j[7][1] + j[8][1]) / 2 - j[0][1]) * H / hs * -.8 , -.5, .95); T.head.rotation.set(played ? 0 : k.head ? k.head.pitch * Math.PI / 180 * 1.3 : finite(tip, 0) * .8, finite(yaw, 0), clamp(-nod.x, -.6, .6) * .7 + sway, 'YXZ'); T.pose({ smile: .25, lidL: 1, lidR: 1, ...(k.kit ? acted(k.kit, (k.head?.pitch ?? 0) * Math.PI / 120) : {}) });
     stretch(this.neck, S, C, R * 1.1);
-    this.limbs.forEach((L, i) => { const side = Math.sign(p(11 + i).x - p(12 - i).x) || (i ? 1 : -1), sh = S.clone().add(V(side * wide * .52, -R * .4, .1)), e = p(13 + i).setZ(z + (away ? -.3 : .4)), w = p(15 + i).setZ(z + (away ? -1.2 : .8)), hip = Q.clone().add(V(side * wide * .25, 0, 0)), kn = legless ? hip.clone().add(V(side * size * .06, -size * .95, .5)) : p(25 + i).setZ(z + .5), an = legless ? hip.clone().add(V(side * size * .06, -size * 1.9, .3)) : p(27 + i).setZ(z + .3);
-      stretch(L.ua, sh, e, R); stretch(L.fa, e, w, R * .85); L.hand.position.copy(w); L.hand.scale.setScalar(R * 1.15); stretch(L.th, hip, kn, R * 1.15); stretch(L.sh, kn, an, R * .95); L.foot.position.copy(an).add(V(side * R * .3, -R * .5, R)); L.foot.scale.set(R * 1.1, R * .75, R * 1.7); });
+    this.limbs.forEach((L, i) => { const side = Math.sign(p(11 + i).x - p(12 - i).x) || (i ? 1 : -1), sh = S.clone().add(V(side * wide * .52, -R * .4, .1)), e = p(13 + i).setZ(z + (away ? -.3 : .4)), w = p(15 + i).setZ(z + (away ? -1.2 : .8)), hip = Q.clone().add(V(side * wide * .25, 0, 0)), seated = legless && k.act?.pose === 'sit', fwd = { left: -1, right: 1 }[k.act?.faces] ?? 0, kn = seated ? hip.clone().add(V(fwd ? fwd * size * .8 : side * size * .22, -size * .22, 1)) : legless ? hip.clone().add(V(side * size * .06, -size * .95, .5)) : p(25 + i).setZ(z + .5), an = seated ? kn.clone().add(V(0, -size * .95, -.2)) : legless ? hip.clone().add(V(side * size * .06, -size * 1.9, .3)) : p(27 + i).setZ(z + .3);
+      stretch(L.ua, sh, e, R); stretch(L.fa, e, w, R * .85); L.hand.position.copy(w); L.hand.scale.setScalar(R * 1.15); L.stick.visible = k.act?.pose === 'drum'; if (L.stick.visible) stretch(L.stick, w, w.clone().add(V(-side * size * .5, size * .22, .3)), size * .045); const thing = k.act?.holds?.[1 - i]; if (thing) this.grips[1 - i].show(thing, w, k.act.pose === 'swing' ? w.clone().sub(e).normalize().add(V(side * .35, .5, 0)) : w.clone().sub(e), size, k.act.fired, t, side < 0); else this.grips[1 - i].hide(); stretch(L.th, hip, kn, R * 1.15); stretch(L.sh, kn, an, R * .95); L.foot.position.copy(an).add(V(side * R * .3, -R * .5, R)); L.foot.scale.set(R * 1.1, R * .75, R * 1.7); });
   }
 }
 
@@ -249,11 +292,11 @@ class Effect {
 }
 
 class Thing {   // the one object the idea turns on; always in front, so it cannot be missed
-  constructor(d, W) { this.d = d; this.W = W; this.g = new THREE.Group(); const s = Math.max(d.size * H * 1.25, .9), m = K.cloth(color(d.color, 0xcc8844)), r = s / 2;   // a little bigger than life
+  constructor(d, W) { this.d = d; this.W = W; this.g = new THREE.Group(); const s = Math.max(d.size * H * 1.25, .9), m =  /* full size; each moment may be smaller */ K.cloth(color(d.color, 0xcc8844)), r = s / 2;   // a little bigger than life
     const shape = { ball: () => K.blob(r, r, r, m), box: () => K.roundBox(s, s * .7, s * .3, s * .08, m), stick: () => K.capsule([-r, -r * .4, 0], [r, r * .4, 0], s * .07, s * .07, m), disc: () => K.blob(r, r, s * .1, m),
       bottle: () => K.lathe([[0, -r], [s * .16, -r], [s * .17, r * .2], [s * .06, r * .55], [s * .06, r], [0, r]], m) }[d.shape] ?? (() => K.blob(r, r, r, m)); this.g.add(shape()); }
   draw(t) { const ks = this.d.keys; let i = 0; while (i + 1 < ks.length && ks[i + 1].t <= t) i++; const a = ks[i], b = ks[i + 1], w = b && t > a.t ? (t - a.t) / (b.t - a.t) : 0, e = w * w * (3 - 2 * w), x = b ? mix(a.x, b.x, e) : a.x, y = b ? mix(a.y, b.y, e) : a.y;
-    this.g.position.set((x - .5) * this.W, (.5 - y) * H, 14); this.g.rotation.z = Math.sin(t * 2.3) * .12; }
+    this.g.position.set((x - .5) * this.W, (.5 - y) * H, 14); this.g.rotation.z = Math.sin(t * 2.3) * .12; if (a.size) this.g.scale.setScalar(Math.max((b ? mix(a.size, b.size ?? a.size, e) : a.size) * H * 1.25, .9) / Math.max(this.d.size * H * 1.25, .9)); }
 }
 
 async function design(kind, name, extra) {
@@ -274,16 +317,16 @@ async function part(kind, name) {   // ?part=cast/A or ?part=sets/S1: test one d
 }
 
 async function movie() {
-  const { movie: M } = await import('./movie.js'); let W = size(), W0 = H * M.width / M.height; const shots = [];
+  const { movie: M } = await import('./movie.js'); PLAY.silver = !!M.silver; PLAY.chair = !!M.chair; let W = size(), W0 = H * M.width / M.height; const shots = [];
   for (const s of M.shots) {
     const g = new THREE.Group(), S = await design('sets', s.set, W0); S.group.scale.setScalar(1.05); g.add(S.group); const near = S.before(s.front); if (near) g.add(near); const actors = [];
-    for (const [i, p] of s.people.entries()) { const T = p.who ? await design('cast', p.who) : plainToy(p.plain); const a = new Actor(T, p, s.wide, W0, s.wide ? i * 1.6 - 1 : i * 3); g.add(a.g); actors.push(a); }
+    for (const [i, p] of s.people.entries()) { const T = p.who ? await design('cast', p.who) : plainToy(p.plain); const body = s.wide || !!p.body, a = new Actor(T, p, body, W0, body ? i * 1.6 - 1 : i * 3); g.add(a.g); actors.push(a); }
     const effects = (s.effects ?? []).map(e => { const f = new Effect(e, W0, actors); g.add(f.g); return f; });
     g.visible = false; scene.add(g); if (s.thing) { const o = new Thing(s.thing, W0); g.add(o.g); effects.push(o); }
     shots.push({ ...s, g, actors, S, effects, near });
   }
   let playing = !query.has('still'), t0 = performance.now(); const sound = new Audio('./sound.m4a'); sound.loop = true;
-  const draw = t => { t = ((t % M.duration) + M.duration) % M.duration; let now = shots[0]; for (const s of shots) { s.g.visible = false; if (t >= s.start - 1e-6) now = s; } now.g.visible = true; const c = now.camera?.length ? sample(now.camera, t) : null; now.S.group.position.set(clamp(c?.x ?? 0, -.05, .05) * W0, clamp(c?.y ?? 0, -.05, .05) * H, 0); now.near?.position.copy(now.S.group.position); for (const a of now.actors) a.draw(t); for (const e of now.effects) e.draw(t); renderer.render(scene, camera); };
+  const draw = t => { t = ((t % M.duration) + M.duration) % M.duration; let now = shots[0]; for (const s of shots) { s.g.visible = false; if (t >= s.start - 1e-6) now = s; } now.g.visible = true; lamps(now.night); const c = now.camera?.length ? sample(now.camera, t) : null; now.S.group.position.set(clamp(c?.x ?? 0, -.05, .05) * W0, clamp(c?.y ?? 0, -.05, .05) * H, 0); now.near?.position.copy(now.S.group.position); if (now.front?.inside) now.near.position.y += .035 * Math.sin(t * 11) + .03 * Math.sin(t * 4.3); for (const a of now.actors) a.draw(t); for (const e of now.effects) e.draw(t); renderer.render(scene, camera); };
   addEventListener('resize', () => { W = size(); draw(0); }); addEventListener('click', () => { sound.currentTime = 0; sound.play().catch(() => {}); t0 = performance.now(); playing = true; });
   window.__loop = { duration: M.duration, faults: window.__faults ?? [], seek(t) { playing = false; draw(t); } }; draw(0);
   (function tick(n) { if (playing) draw((n - t0) / 1000); requestAnimationFrame(tick); })(t0);

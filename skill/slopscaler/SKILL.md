@@ -10,8 +10,9 @@ You run the command and talk to the owner. The command does the looking, designi
 `SLOP` below is the folder slopscaler was cloned into. Find it once (`ls -d ~/slopscaler ~/*/slopscaler`), or ask.
 
 1. **First time only:** `SLOP/bin/slopscaler check`. If something is WRONG, say what, and run `SLOP/bin/slopscaler setup --url ... --model ...`.
-2. **Ask for context** unless the owner already gave it: who is who, what happens, and what joke or threat must come across. One or two
-   sentences are enough. Do not make it up yourself; you may offer a guess for them to correct.
+2. **Ask for a description. This is required;** the command refuses to start without `--about`. Ask the owner, unless they already said it: who is
+   who (by clothes), what happens in which order, who holds what (a sword, a gun, a cup), and what joke or threat must come across. One to three
+   sentences. Wait for the answer. Do not make it up yourself; you may offer a guess for them to correct.
 3. **Plan:** `SLOP/bin/slopscaler CLIP --about "THEIR WORDS" --plan`. Tell them the idea and the cast it found. If they correct it, run it again with
    `--resume --plan --about "BETTER WORDS"`.
 4. **Make it:** `SLOP/bin/slopscaler CLIP --resume`. It takes 20 to 50 minutes on a small machine, so run it in the background and look at the output

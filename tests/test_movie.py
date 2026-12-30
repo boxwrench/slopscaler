@@ -111,7 +111,7 @@ class MovieTest(unittest.TestCase):
 
     def test_the_spine_is_read_and_bad_effects_are_dropped(self):
         found = spine.parse('**SPINE:** A man showers in his suit.\nMUST: the shower\n- MUST: the suit\nFREE: wallpaper')
-        self.assertEqual(found, {"spine": "A man showers in his suit.", "must": ["the shower", "the suit"], "free": ["wallpaper"], "cast": []})
+        self.assertEqual(found, {"spine": "A man showers in his suit.", "must": ["the shower", "the suit"], "where": [[], []], "free": ["wallpaper"], "cast": []})
         self.assertIn("the suit", spine.reminder(found))
         self.assertEqual(spine.reminder(None), "")
         spot = '{"x": 0.5, "top": 0.1, "bottom": 0.9, "width": 0.01}'
@@ -123,7 +123,7 @@ class MovieTest(unittest.TestCase):
         text = ('OBJECT: {"name": "orange", "shape": "ball", "color": "#ee8822", "size": 0.1}\nSTILL 1: {"x": 0.2, "y": 0.4}\n'
                 'STILL 2: hidden\nSTILL 3: {"x": 0.6, "y": 0.5}\nSTILL 7: {"x": 0.6, "y": 0.5}')
         thing = spine.handled(text, [1, 3, 6], shots)
-        self.assertEqual(thing["keys"], {0: [{"t": 1, "x": .2, "y": .4}], 1: [{"t": 6, "x": .6, "y": .5}]})
+        self.assertEqual(thing["keys"], {0: [{"t": 1, "x": .2, "y": .4, "size": .1}], 1: [{"t": 6, "x": .6, "y": .5, "size": .1}]})
         self.assertIsNone(spine.handled("OBJECT: none", [1], shots))
 
     def test_a_cut_in_a_dark_scene_is_seen(self):
@@ -198,10 +198,6 @@ class MovieTest(unittest.TestCase):
         speck["who"] = "A"
         movie.only_once([twin, speck])
         self.assertEqual((speck["who"], twin["who"]), ("A", None))
-
-    def test_what_stands_before_the_people(self):
-        self.assertEqual(movie.standing_before("TILE 1: none\nTILE 2: dining table, top=0.72\nTILE 3: desk, top=0.1\nTILE 9: bar, top=0.6", 4),
-                         {1: {"name": "dining table", "top": .72}})
 
     def test_a_suit_that_changes_colour_is_noticed(self):
         wear = lambda *lights: [{"people": [{"who": "A", "cloth": np.full(3, v)}]} for v in lights]

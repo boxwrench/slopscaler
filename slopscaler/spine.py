@@ -8,14 +8,14 @@ import numpy as np
 
 KINDS = ("water", "rain", "snow", "smoke", "steam", "fire")
 
-ASK = """These numbered stills are the shots of one short film clip, in order, one still per shot. The clip will be remade as a crude toy
+ASK = """These numbered stills are {what} of one short film clip, in order. The clip will be remade as a crude toy
 cartoon with the original sound. Most details may go wrong, but the SPINE must survive: the one idea that makes the clip worth watching.
 {heard}First work out for yourself what each place is for, what is going on there that would be odd in real life, and what is wet, falling,
 running, smoking or burning, even if it is hard to see in a still.
 Do not think at length. Then imagine somebody who watches the remake with the sound OFF and has never seen the clip. What must they SEE to get the idea?
 Things that can be seen, not words that are said. Answer in exactly this form, short plain lines:
 SPINE: one sentence: who does what, where, and why it is funny, tense or touching
-MUST: one visible thing, most important first (3 to 5 of these lines)
+MUST: one visible thing, most important first (3 to 5 of these lines). If somebody uses a weapon or tool, say who holds what: that is the first thing to go wrong
 FREE: one thing that may be wrong without harm (up to 3 of these lines)
 WHO: name or short label | how they look: age, build, hair, clothes, anything odd | what they do in the scene
 Give one WHO line for each person the idea needs, 1 to 6 of them, most important first, even if small or far away. No other people.
@@ -40,9 +40,9 @@ Is there ONE loose object that the idea depends on: something held, passed, thro
 a building or anything that never moves. If there is none, answer only: OBJECT: none
 Otherwise find its middle in every still. Do not think at length. Answer in exactly this form and nothing else:
 OBJECT: {{"name": "cup", "shape": "ball" or "box" or "stick" or "disc" or "bottle", "color": "#hex", "size": 0.1}}
-STILL 1: {{"x": 0.5, "y": 0.5}}
+STILL 1: {{"x": 0.5, "y": 0.5, "size": 0.1}}
 STILL 2: hidden
-size is its longest side as a fraction of the picture's height in the still where it is clearest. x and y are fractions of that still,
+size is its longest side as a fraction of the height of that still: large in a close-up, small in a wide picture. x and y are fractions of that still,
 left 0 to right 1, top 0 to bottom 1. Say hidden only if no part of it can be seen."""
 SHAPES = ("ball", "box", "stick", "disc", "bottle")
 
@@ -85,7 +85,8 @@ def parse(text):
     """{"spine", "must", "free"} from the answer."""
     def lines(word):
         return [m.strip(" *") for m in re.findall(rf"^[\s*\-]*{word}[\s*]*:[\s*]*(.+)$", text, re.M)]
-    return {"spine": next(iter(lines("SPINE")), ""), "must": lines("MUST")[:5], "free": lines("FREE")[:3],
+    must = [re.fullmatch(r"(.*?)(?:\s*\|\s*((?:(?:place\s*)?S\d+[\s,;and]*)+))?\.?", line, re.I).groups() for line in lines("MUST")[:5]]   # "a thing | S1, S2"
+    return {"spine": next(iter(lines("SPINE")), ""), "must": [m.strip() for m, _ in must], "where": [re.findall(r"S\d+", (w or "").upper()) for _, w in must], "free": lines("FREE")[:3],
             "cast": [([part.strip() for part in line.split("|")] + ["", ""])[:3] for line in lines("WHO")[:6]]}
 
 
@@ -139,19 +140,20 @@ def handled(text, times, shots):
     for number, spot in re.findall(r"STILL\s*(\d+)[\s*]*:[\s*]*(\{[^}]*\})", text):
         try:
             spot, t = json.loads(spot), times[int(number) - 1]
-            x, y = float(spot["x"]), float(spot["y"])
+            x, y, size = float(spot["x"]), float(spot["y"]), min(.5, max(.04, float(spot.get("size", thing["size"]))))
         except (ValueError, KeyError, TypeError, IndexError):
             continue
         shot = next((i for i, s in enumerate(shots) if s["start"] - 1e-6 <= t < s["end"]), None)
         if shot is not None and 0 <= x <= 1 and 0 <= y <= 1:
-            thing["keys"].setdefault(shot, []).append({"t": round(t, 3), "x": x, "y": y})
+            thing["keys"].setdefault(shot, []).append({"t": round(t, 3), "x": x, "y": y, "size": size})
     return thing if thing["keys"] else None
 
 
-def reminder(spine):
-    """What a designer is told, so that the idea wins over the details."""
+def reminder(spine, place=""):
+    """What the builder of a place is told: which of its things carry the idea. Only what was seen in this place may be built in it."""
     if not spine or not spine["spine"]:
         return ""
-    return ("\n\nTHE IDEA OF THE SCENE, which matters more than any detail above: " + spine["spine"] + "\nA viewer must see: "
-            + "; ".join(spine["must"]) + ".\nIf one of these is part of what you are building, make it big and obvious. Leave the others to "
-            "somebody else. Water, rain, snow, smoke and fire are added by the app: do not build them.")
+    where = spine.get("where") or []
+    here = [m for i, m in enumerate(spine["must"]) if not any(where) or not (i < len(where) and where[i]) or place in where[i]]
+    return ("\n\nBuild ONLY things from the description above. " + ("What a viewer must see in this place: " + "; ".join(here) + ".\nIf a thing in the description "
+            "is part of that, make it big and obvious. If the description does not list it, it is somewhere else: do not add it. " if here else "") + "Leave the people to somebody else. Water, rain, snow, smoke and fire are added by the app: do not build them.")

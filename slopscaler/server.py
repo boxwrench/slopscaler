@@ -12,6 +12,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +35,12 @@ class Refused(RuntimeError):
 
 class Lost(RuntimeError):
     """The server works, but the model gave no answer to this one question."""
+
+
+def stuck(text, window=12000):
+    """Whether a text has gone round in circles for a while: its last part says the same things over and over, so it packs into next to nothing."""
+    tail = text[-window:].encode()
+    return len(text) >= window and len(zlib.compress(tail)) < .08 * len(tail)
 
 
 class Model:
@@ -71,7 +78,7 @@ class Model:
         raise RuntimeError("the model server is not answering")
 
     # over the web
-    def web(self, path, body=None, timeout=900):
+    def open(self, path, body=None, timeout=900):
         """One request to the server's address. The key, if any, comes from the environment and is never written down."""
         headers = {"Content-Type": "application/json", "User-Agent": "slopscaler"}
         if self.key_env:
@@ -79,8 +86,40 @@ class Model:
                 raise Refused(f"the settings say the key is in ${self.key_env}, but that is not set")
             headers["Authorization"] = "Bearer " + os.environ[self.key_env]
         request = urllib.request.Request(f"{self.url}/{path}", json.dumps(body).encode() if body else None, headers)
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
+        return urllib.request.urlopen(request, timeout=timeout)
+
+    def web(self, path, body=None, timeout=900):
+        with self.open(path, body, timeout) as reply:
             return json.loads(reply.read())
+
+    def listen(self, body, patience):
+        """The answer as it is being written, put together like one that comes in one piece. Hanging up makes the server stop.
+        {"stuck": seconds} if the model repeats itself, {"slow": True} if it is still at it after patience seconds."""
+        began, thought, text, why, tested = time.time(), [], [], None, 0
+        with self.open("chat/completions", {**body, "stream": True}, patience) as reply:
+            first = reply.readline()
+            if not first.startswith((b"data:", b":", b"event:")):   # a server that does not stream
+                return json.loads(first + reply.read())
+            line = first
+            while line:
+                if line.startswith(b"data:") and line[5:].strip() not in (b"", b"[DONE]"):
+                    piece = json.loads(line[5:])
+                    if piece.get("error"):
+                        return {}
+                    for choice in piece.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        thought.append(delta.get("reasoning_content") or delta.get("reasoning") or "")
+                        text.append(delta.get("content") or "")
+                        why = choice.get("finish_reason") or why
+                    if len(thought) - tested >= 400:
+                        tested = len(thought)
+                        thought, text = ["".join(thought)] + [""] * (len(thought) - 1), ["".join(text)] + [""] * (len(text) - 1)
+                        if stuck(thought[0]) or stuck(text[0]):
+                            return {"stuck": time.time() - began}
+                if time.time() - began > patience:
+                    return {"slow": True}
+                line = reply.readline()
+        return {"choices": [{"finish_reason": why, "message": {"content": "".join(text)}}]} if why else {}
 
     def body(self, messages, effort="low"):
         """No limit on the length of the answer: one that is cut off is lost, and all the thinking with it."""
@@ -88,7 +127,7 @@ class Model:
         if self.plain < 1:
             body["reasoning_effort"] = effort
         if self.plain < 2:
-            body["temperature"] = 0.4
+            body["temperature"] = 0.4 if effort == "low" else 0.7   # the second time a little freer, or it takes the same wrong turn
         return body
 
     def ask(self, messages, effort="low", patience=900):
@@ -105,7 +144,7 @@ class Model:
                 return {}
         while True:
             try:
-                return self.web("chat/completions", self.body(messages, effort), timeout=patience)
+                return self.listen(self.body(messages, effort), patience)
             except urllib.error.HTTPError as error:
                 said = error.read().decode("utf-8", "replace")[:300]
                 if error.code in (400, 422) and self.plain < 2:   # some servers do not know every extra: leave them out one by one
@@ -133,7 +172,10 @@ class Model:
                     return text.strip()
             except (KeyError, IndexError, TypeError):
                 pass
-            if reply.get("slow") or answered:
+            if reply.get("stuck"):
+                answered, effort = True, "none"
+                say(f"  the model went round in circles, stopped after {reply['stuck']:.0f} s (try {attempt + 1} of {tries}); asking again")
+            elif reply.get("slow") or answered:
                 answered = True
                 say(f"  the model {'thought for ' + str(patience) + ' s and' if reply.get('slow') else 'thought and'} gave no answer (try {attempt + 1} of {tries}); asking again without thinking")
                 effort = "none"
