@@ -18,3 +18,9 @@ Sources:
 - https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/latest/efficientdet_lite0.tflite
 - https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx (Depth Anything V2 Small, Apache-2.0)
 - https://huggingface.co/Systran/faster-whisper-base.en at 3d3d5dee26484f91867d81cb899cfcf72b96be6c (Whisper base, English)
+
+Optional, fetched by `--bodies` the first time (not by setup):
+
+- rtmo-m.onnx, 89269977 bytes, SHA-256 750d872151ff4652f02c738efc3a547e112ce9b688fe920bc17f948e8c3afdac: `end2end.onnx` from
+  https://download.openmmlab.com/mmpose/v1/projects/rtmo/onnx_sdk/rtmo-m_16xb16-600e_body7-640x640-39e78cc4_20231211.zip
+  (82659451 bytes, SHA-256 6b9d3be1323cc030444f731bbe593ea61f59b9481e23da2f8b60cb4b72136e16; RTMO medium from MMPose, Apache-2.0)

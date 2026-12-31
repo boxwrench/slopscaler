@@ -87,6 +87,13 @@ class ActionChangeTest(unittest.TestCase):
         people = feedback.directed(shot, {"A": [{"t": 2., "box": [.5, .1, .7, .8], "pose": "jump", "faces": "right", "legs": True}]})
         self.assertEqual(movie.moves(people["A"]), ["stand", "jump", "stand"])
 
+    def test_sticks_in_the_hands_do_not_float_as_well(self):
+        shots = lambda pose, name: [{"thing": {"name": name}, "people": [{"keys": [{"act": {"pose": pose}}]}]}]
+        for pose, name, gone in (("drum", "drumstick", True), ("stand", "drumstick", False), ("drum", "bottle", False)):
+            some = shots(pose, name)
+            self.assertEqual(acting.loose_sticks(some), gone)
+            self.assertEqual(some[0]["thing"] is None, gone)
+
 
 if __name__ == "__main__":
     unittest.main()

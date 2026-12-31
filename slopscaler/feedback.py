@@ -291,6 +291,9 @@ def carry_out(clip, scene, found, spine, model, maker, words):
     done += [f"{part}: {wish}" for part, wish in found["design"].items()]
     for line in done:
         m.say("  " + line)
+    if done and scene.get("bodies"):   # people may have been followed again or changed names
+        from . import arms
+        arms.apply(clip, page.parents[1], scene, m.MODELS)
     if found["design"]:
         m.say(f"  redesigning {len(found['design'])} of {len(letters) + len(places)} designs")
     for part, wish in found["design"].items():
@@ -305,6 +308,27 @@ def carry_out(clip, scene, found, spine, model, maker, words):
             prompt.append(picture(checks / f"look-{part}.jpg"))
         maker.design(kind, part, prompt, again=True)
     return done
+
+
+def real_arms(clip, out, model):
+    """Give a finished remake the arms of the second body tracker, and render it again. The model is not needed."""
+    from . import arms, movie as m
+    began, page, checks = time.time(), out / "assets" / "page", out / "assets" / "checks"
+    final, scene = out / "final" / f"{Path(clip).stem}-remake.mp4", load(page)
+    acting.loose_sticks(scene["shots"])
+    if not arms.apply(clip, out, scene, m.MODELS):
+        return False
+    kept = keep(out, final)
+    try:
+        save(page, scene)
+        maker = m.open_page(model, clip, page, checks)
+        m.say("rendering")
+        m.finish(clip, out, model, maker, scene, {**parse(""), "must": []}, final)
+    except BaseException:
+        back(out, final)
+        raise
+    m.say(f"done in {(time.time() - began) / 60:.0f} min: {final}  (the one before is in {kept})")
+    return True
 
 
 def change(clip, out, model, words):

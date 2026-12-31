@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>slopscaler: film clips, remade as toys</title>
+<meta property="og:image" content="https://boxwrench.github.io/slopscaler/media/hero.jpg">
 <meta name="description" content="Hand it a film clip. A small local model remakes it as a silly 3D toy cartoon, with the original sound.">
 <style>
 :root{--wall:#dfe4e6;--ink:#17191b;--soft:#4d565b;--red:#b3122b;--card:#f6f8f8;--line:#b9c2c6;--code:#17191b;--codeink:#eef2f3}
@@ -20,6 +21,8 @@ header p{font-size:1.22rem}
 a{color:var(--red);text-underline-offset:.2em}
 a:focus-visible,video:focus-visible,pre:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 figure{margin:0 0 2.6rem}
+header img{display:block;width:100%;height:auto;border-radius:18px;margin:1.4rem 0}
+header .says{font-size:clamp(1.4rem,4.5vw,2rem);font-weight:800;line-height:1.2;max-width:none}
 video{display:block;width:100%;height:auto;border-radius:18px;background:#000}
 figcaption{margin-top:.7rem;max-width:40rem}
 figcaption strong{display:block;font-size:1.12rem}
@@ -34,6 +37,9 @@ footer{color:var(--soft);padding-top:3rem;padding-bottom:3rem;font-size:.95rem}
 <body>
 <header>
 <h1>slopscaler</h1>
+<img src="media/field.jpg" width="1600" height="800" alt="Oil painting of a worried toy in a straw hat, in a wheat field under a swirling sky">
+<p class="says">I am the Van Gogh of AI video generation.</p>
+<p>AI video has achieved a flawless likeness of the world. The traditional school has become so good that there is nothing left to do but get modern.</p>
 <p>Hand it a film clip and a sentence about it. A small model on your own computer remakes it as a silly 3D toy cartoon, cut for cut, with the original sound.</p>
 <p><a href="https://github.com/boxwrench/slopscaler">Get it on GitHub</a> or <a href="#make">see how to make one</a></p>
 <p><a href="clips.html">Watch six famous scenes, remade as toys</a></p>
@@ -83,6 +89,6 @@ bin/slopscaler movie.mp4 --undo</pre>
 </ul>
 <p>With a hosted API, stills from your clip are sent to that service. With a local model they stay with you.</p>
 </main>
-<footer>Version 0.1. The code is under the MIT license. The three films on this page are in the public domain in the United States.</footer>
+<footer>Version 0.1. The code is under the MIT license. The painting was made with Codex. The three films on this page are in the public domain in the United States.</footer>
 </body>
 </html>

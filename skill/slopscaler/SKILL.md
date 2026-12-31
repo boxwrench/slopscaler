@@ -23,4 +23,7 @@ You run the command and talk to the owner. The command does the looking, designi
    cartoon, and people can run, jump, be lifted, hug, hit, fall, sit or lie. Pass on what the owner wants to see happen, in their words.
    Afterwards read the output: `cannot do` or `NOTHING WAS CHANGED` means just that. Say it plainly and do not make up a reason.
 
+7. **Arms look stiff or wrong** (drumming, dancing, big gestures): `SLOP/bin/slopscaler CLIP --bodies` gives a finished remake the real arms from the film. It needs no
+   answers from the model and takes about as long as the rendering. `--undo` takes it back.
+
 Run one clip at a time. Do not post a result anywhere unless the owner asks.

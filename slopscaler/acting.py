@@ -70,6 +70,15 @@ def hands(shot, people):
     return done
 
 
+def loose_sticks(shots):
+    """Whoever drums has the sticks in the hands already: a drumstick that also floats about as an object goes. Returns whether one did."""
+    drums = any((k.get("act") or {}).get("pose") == "drum" or k.get("busy") == "drum" for s in shots for p in s["people"] for k in p["keys"])
+    loose = [s for s in shots if drums and s.get("thing") and re.search(r"stick", s["thing"].get("name") or "", re.I)]
+    for shot in loose:
+        shot["thing"] = None
+    return bool(loose)
+
+
 def beat(row, t, letters, aspect=0):
     """One line of the model as (letter, beat), or None if it makes no sense."""
     try:

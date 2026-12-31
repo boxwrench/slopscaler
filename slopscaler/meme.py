@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 
 from . import __version__
-from .feedback import back, change
+from .feedback import back, change, real_arms
 from .motion import pack
 from .server import Model, say, settings
 from .movie import has_sound, keep_measured, make, side_by_side, forget_plan
@@ -158,6 +158,11 @@ NEEDED = ('a description of the clip is needed. Ask the owner, do not make it up
           'threat must come across. Then: slopscaler CLIP --about "THEIR WORDS"')
 
 
+def final_exists(options):
+    out = (options.out or ROOT / "projects" / options.clip.stem).resolve()
+    return (out / "final" / f"{options.clip.stem}-remake.mp4").exists() and (out / "assets" / "page" / "movie.js").exists()
+
+
 def described(assets):
     return (assets / "about.txt").exists() and bool((assets / "about.txt").read_text().strip())
 
@@ -186,17 +191,23 @@ def main():
     parser.add_argument("--plan", action="store_true", help="stop after the plan, to look it over; go on with --resume")
     parser.add_argument("--resume", action="store_true", help="finish an interrupted run of a clip with cuts, keeping what it made")
     parser.add_argument("--change", default="", help="what to change about a finished remake, in your own words; only that is redone")
+    parser.add_argument("--bodies", action="store_true", help="real arms from a second body tracker instead of stock moves; also for a finished remake, without the model. Fetches 83 MB the first time")
     parser.add_argument("--undo", action="store_true", help="go back to the version before the last change")
     options = parser.parse_args()
     if not options.clip.is_file():
         parser.error(f"there is no clip at {options.clip}")
-    if not options.model and not options.undo:
+    redress = options.bodies and final_exists(options)
+    if not options.model and not options.undo and not redress:
         parser.error("no model chosen yet: run `slopscaler setup`, or give --url and --model")
     clip = options.clip.resolve()
     out = (options.out or ROOT / "projects" / clip.stem).resolve()
     assets = out / "assets"
     page, checks, measured = assets / "page", assets / "checks", assets / "measured"
     final = out / "final" / f"{clip.stem}-remake.mp4"
+    if redress and not (options.change.strip() or options.undo or options.resume):
+        if not real_arms(clip, out, Model(options)):
+            say("nothing was changed")
+        return
     if options.change.strip() or options.undo:
         if not final.exists() or not (page / "movie.js").exists():
             parser.error(f"{out} has no finished remake of a scene to change")
@@ -234,7 +245,7 @@ def main():
     scene = json.loads((measured / "scene.json").read_text())
     keep_measured(out)
     if len(scene["shots"]) > 1 or scene["clip"]["duration"] > 8 or not (options.host and options.provider):   # the other route needs an agent
-        make(clip, scene, out, model, about=about, confirm=(lambda spine: None) if options.plan else agree if sys.stdin.isatty() else None)
+        make(clip, scene, out, model, about=about, bodies=options.bodies, confirm=(lambda spine: None) if options.plan else agree if sys.stdin.isatty() else None)
         while sys.stdin.isatty() and not options.plan and (words := input("Watch it. What should change? (just Enter when it is good) > ").strip()):
             change(clip, out, model, words)
         return

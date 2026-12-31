@@ -1,7 +1,22 @@
 # slopscaler
 
-Hand it a film clip and a sentence about it. A vision model you choose, small and local if you like, remakes it as a silly 3D toy
-cartoon, cut for cut, **with the original sound**.
+![A lone visitor contemplates a gilt-framed portrait of a toy in a blue cap and an ear bandage](docs/media/hero.jpg)
+
+**I am the Van Gogh of AI video generation.**
+
+With the invention of photography, the painter could at last leave the exact likeness of a sitter to someone else. It took the public some time to
+accept what followed. Van Gogh sold very few paintings in his lifetime.
+
+AI video has now achieved a flawless likeness of the world. The traditional school has become so good that there is nothing left to do but get modern.
+This brings the realist period of the moving image to a close. With slopscaler I propose to begin the next one.
+
+Consider the light on a woman's cheek. It once occupied a considerable part of our attention. I give the whole of that light to a single spot on
+the end of her nose.
+
+---
+
+**What it does:** give it a film clip and a sentence about it, and a vision model you choose, small and local if you like, remakes it as a 3D toy cartoon, cut
+for cut, with the original sound. It runs on your own computer, and every step leaves files you can open, check and reuse.
 
 **[Watch the examples](https://boxwrench.github.io/slopscaler/)** · **[Six famous scenes](https://boxwrench.github.io/slopscaler/clips.html)** · version 0.1 · [MIT license](LICENSE)
 
@@ -11,11 +26,21 @@ cartoon, cut for cut, **with the original sound**.
 This is an early version. The remake gets things wrong, and that is part of the charm. The aim is that people recognise the scene and that
 its main idea survives.
 
-**Contents:** [What you need](#what-you-need) · [Install](#install) · [Your first clip](#your-first-clip) ·
-[Writing a good summary](#writing-a-good-summary) · [Giving feedback](#giving-feedback) · [All options](#all-options) ·
-[What you get](#what-you-get) · [How it works](#how-it-works) · [Choosing a model](#choosing-a-model) · [How long it takes](#how-long-it-takes) ·
+**Contents:** [What it is good for](#what-it-is-good-for) · [What you need](#what-you-need) · [Install](#install) · [Your first clip](#your-first-clip) ·
+[Writing a good summary](#writing-a-good-summary) · [Giving feedback](#giving-feedback) · [Better arms and hands](#better-arms-and-hands) · [All options](#all-options) ·
+[What you get](#what-you-get) · [The instruments](#the-instruments) · [The procedure](#the-procedure) · [Choosing a model](#choosing-a-model) · [How long it takes](#how-long-it-takes) ·
 [Weak spots](#known-weak-spots) · [Trouble](#when-something-goes-wrong) · [Privacy](#privacy-and-safety) · [With an agent](#with-an-agent) ·
 [Second machine](#the-model-on-a-second-machine) · [For developers](#for-developers)
+
+## What it is good for
+
+*The movement is serious. So is the plumbing.*
+
+- **Remaking a scene** people know as something they have not seen, without drawing, rigging or animating anything.
+- **A test for small vision models.** One clip asks a model to see, to read a story, to tell people apart and to write code that runs. You can watch where it fails.
+- **Measurements from ordinary video:** cuts, faces with expressions, body joints, depth order and camera movement as one JSON file with exact times. `bin/slopscaler-measure`
+  does only that, with no model, and [`slopscaler.js`](slopscaler.js) plays the result in your own three.js scene. The format is in [SCHEMA.md](SCHEMA.md).
+- **An example of dividing the work.** Small measuring tools do what must be exact, a language model does what needs judgement, and plain code checks both.
 
 ## What you need
 
@@ -88,6 +113,8 @@ ffmpeg -ss 00:12:30 -t 25 -i film.mp4 -c:v libx264 -c:a aac movie.mp4
 
 ## Writing a good summary
 
+*Every commission begins with a letter.*
+
 A summary is required, and it matters more than any setting. Left alone, models miss the point of a scene or take a sword for a whip. Say:
 
 - **who is who**, with something to tell them by: "the editor in the light suit", "her meek fiancé in the dark one";
@@ -102,6 +129,8 @@ A summary is required, and it matters more than any setting. Left alone, models 
 
 ## Giving feedback
 
+*Critics are heard, and only what they mention is repainted.*
+
 Say what you think in your own words. slopscaler works out which part it touches and redoes only that, then renders again:
 
 ```bash
@@ -113,6 +142,26 @@ It can redesign a character or a place, change who somebody is, make somebody bi
 out, or stop an effect such as rain. It cannot add an action that was not tracked. It says so when it cannot do something. Every
 version is kept in `draft/versions/`.
 
+## Better arms and hands
+
+**Real arms: `--bodies`.** Normally people who drum, walk or sit get stock moves. With this option a second body tracker
+([RTMO](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmo), Apache-2.0) follows everybody's real arms. Use it for drumming, dancing, big gestures and
+arguments. It works on a new clip and on a remake you already have, where it needs no model at all:
+
+```bash
+bin/slopscaler movie.mp4 --about "..." --bodies     # a new clip
+bin/slopscaler movie.mp4 --bodies                   # a finished remake: new arms, everything else stays
+bin/slopscaler movie.mp4 --undo                     # rather not
+```
+
+It fetches 83 MB the first time and looks at the clip ten times a second on your processor: under 3 minutes for a clip of 133 seconds. Weapons,
+falls, lifts and people in a car keep the stock moves, because those must read at first sight.
+
+**Fingers: not built in.** We tried [MediaPipe's hand tracker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) (8 MB, Apache-2.0)
+on three clips. It is good at **big, calm hands**, such as somebody who sits and holds a cigarette or a bowling ball; a card game or a close-up of writing should suit it too. It is poor at fast ones: it
+found 35 of 86 hands in our drumming shots, and once a hand in a stair post. If your clip lives from its hands, it is the piece to add; `slopscaler/arms.py` shows how
+a second tracker is matched to the cast. Contributions are welcome.
+
 ## All options
 
 | Option | What it does |
@@ -121,6 +170,7 @@ version is kept in `draft/versions/`.
 | `--plan` | stop after the plan |
 | `--resume` | finish an interrupted run, keeping every answer and design it already has |
 | `--change "..."` | change a finished remake |
+| `--bodies` | [real arms](#better-arms-and-hands) from a second body tracker, for a new clip or a finished remake |
 | `--undo` | go back one version |
 | `-o folder` | project folder; default `projects/<clip name>/` |
 | `--url`, `--model`, `--key-env` | use another model this once, instead of the one in `settings.json` |
@@ -148,30 +198,59 @@ The scene is a live web page as well. To play it in the browser:
 python3 -m http.server -d projects/movie/assets/page     # then open http://localhost:8000
 ```
 
-## How it works
+## The instruments
+
+*A painter is asked about his brushes sooner or later.*
+
+| Tool | What it does here | Runs on | Size | License |
+|---|---|---|---:|---|
+| Your vision model | reads the scene, names the people, designs every character and place as code, judges the stills | your model server | yours | its own |
+| [MediaPipe](https://github.com/google-ai-edge/mediapipe) Face Landmarker | faces: 52 expression values, gaze and head angles in every frame | processor | 4 MB | Apache-2.0 |
+| MediaPipe Pose Landmarker (full) | 33 body joints per person | processor | 9 MB | Apache-2.0 |
+| MediaPipe Object Detector (EfficientDet-Lite0) | finds people and common objects | processor | 7 MB | Apache-2.0 |
+| [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) | who stands in front of whom, and what hides their legs | processor | 99 MB | Apache-2.0 |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) with Whisper base (English) | writes down what is said | processor | 148 MB | MIT |
+| [RTMO](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmo) medium, optional | real arms, with [`--bodies`](#better-arms-and-hands) | processor | 83 MB | Apache-2.0 |
+| OpenCV | camera movement: pan, zoom, roll and shake | processor | | Apache-2.0 |
+| [three.js](https://threejs.org) in headless Chrome | draws the remake, frame by frame | processor | | MIT |
+| ffmpeg | cuts, stills, the final video and the sound | processor | | LGPL/GPL |
+
+Exact versions are in [requirements.txt](requirements.txt), checksums and sources of the models in [models/MODELS.md](models/MODELS.md).
+
+## The procedure
+
+*It is the same for every sitter.*
 
 ![Film, remake, tracking and depth map](docs/media/how.jpg)
 
-1. **Measure.** On your processor: where the cuts are, faces with their expressions, body joints, depth, camera movement
-   ([MediaPipe](https://github.com/google-ai-edge/mediapipe) and [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2)).
-   [Whisper](https://github.com/SYSTRAN/faster-whisper) writes down what is said, in English.
-2. **Plan.** The model gets stills, the dialogue and your summary, and writes down the main idea, what must be there, what may go wrong,
-   and a cast of up to six. It also names the one object the scene turns on, if there is one.
-3. **Look.** Every shot is placed first: which room or street it is in, and what is really there. The plan is corrected against that, so
-   that something from one place does not turn up in another. The model also checks what people hold and when a gun is fired. For each shot the model lists who is where, how they stand or sit, which way they face, and whether their legs can
-   be seen. The tracker then follows everybody in their own box. The depth map decides who stands in front of whom. If somebody
-   suddenly wears different clothes, the model is asked to look again.
-4. **Design.** The model writes one small three.js module per character and per place, from a kit of toy parts with a face that can act. Each
-   is tried in a browser at once; if it does not run or hides the face, the model gets one chance to fix it. If that fails too, a
-   plain stand-in takes its place.
-   Before the long rendering the model judges a few stills and gets one repair.
-5. **Render.** slopscaler, not the model, does the cuts, framing, expressions, gestures and timing, from the measurements. Headless
-   browsers draw 24 pictures a second at 1280 pixels wide, and the clip's own sound goes underneath.
-6. **Check.** The model looks at stills of the result and says which points of the plan come across. This is only a report and not a
-   reliable one; your eye is better.
+| Step | Who does it | What you can open afterwards, in `projects/<clip>/` |
+|---|---|---|
+| 1. Measure | the measuring models | `assets/measured/scene.json`, `draft/tracking.mp4`, `draft/depth/` |
+| 2. Plan | your model, from your sentence | `assets/spine.txt` |
+| 3. Look | your model, then the trackers | `assets/checks/`: every picture it was shown and every answer |
+| 4. Design | your model | `assets/page/cast/*.js`, `assets/page/sets/*.js` |
+| 5. Judge stills | your model, one repair | `assets/checks/try.txt` |
+| 6. Render | slopscaler, no model | `final/` |
+| 7. Check | your model, then you | `assets/check.txt` |
 
-The model decides what things look like and what they mean. The measurements decide how things move. That split is why a small
-model is enough.
+1. **Measure.** Where the cuts are, faces with their expressions, body joints, depth and camera movement, for every frame. Whisper writes down the dialogue. This
+   needs no language model.
+2. **Plan.** Every shot is placed first: which room or street it is in, and what is really there. The model also follows people's hands, so that a sword is not
+   taken for a whip, and a sudden loud noise in the sound sets the moment a gun is fired. From stills, dialogue and your sentence it then writes down the main idea,
+   what must be seen, what may go wrong, and a cast of up to six. The plan is corrected against the places, so that nothing from one room turns up in another.
+3. **Look.** For each shot the model lists who is where, how they stand or sit, which way they face, and whether their legs can be seen. The tracker follows
+   everybody in their own box, and the depth map decides who stands in front of whom. If somebody suddenly wears different clothes, the model looks again. If the
+   idea is something people *do*, it follows them in steps of under a second: run, lift, hug, fall, drum, aim.
+4. **Design.** The model writes one small three.js module per character and per place, from a kit of toy parts with a face that can act. Each is tried in a browser
+   at once. If it does not run or hides the face, the model gets one chance to fix it; after that a plain stand-in takes the part.
+5. **Judge stills.** Before the long rendering the model looks at stills and says what does not come across yet. It gets one repair, which is dropped if it does not help.
+6. **Render.** slopscaler, not the model, does the cuts, framing, expressions, gestures and timing, from the measurements. Headless browsers draw 24 pictures a second
+   at 1280 pixels wide, and the clip's own sound goes underneath.
+7. **Check.** The model says which points of the plan come across in the finished film. This is only a report and not a reliable one; your eye is better.
+   Then [say what you think](#giving-feedback): expect to want one round.
+
+The model decides what things look like and what they mean. The measurements decide how things move. That split is why a small model is enough. A run that stops can be
+continued with `--resume`; no finished answer is asked for twice.
 
 ## Choosing a model
 
@@ -209,6 +288,8 @@ because that run was interrupted once.
 A `--change` with one redesign took about 4 minutes for a 30-second clip, and 10 minutes for the one of 133 seconds. Expect to want one round of it.
 
 ## Known weak spots
+
+*Scholars will call this the early work.*
 
 - **Who is who.** The model sometimes gives one person two names, or two people one, above all when they dress alike.
 - **Actions with things.** Swords, guns and drumsticks are drawn in the hand, but may float beside it for a moment. A sneeze, a phone call or
@@ -284,6 +365,7 @@ bin/slopscaler-measure clip.mp4 -o folder          # the measurements alone
 | `slopscaler/bodies.py` | everybody in a wide shot: boxes, joints, depth order |
 | `slopscaler/places.py` | which shot is in which place, what stands in front of people, and the summary checked against all of it |
 | `slopscaler/acting.py` | action: who runs, jumps, lifts, drums or fights, and when |
+| `slopscaler/arms.py` | `--bodies`: real arms from a second body tracker |
 | `slopscaler/feedback.py` | `--change` and `--undo` |
 | `slopscaler/stage/` | the web page that plays a remake, and the script that renders it |
 | `slopscaler.js`, [`SCHEMA.md`](SCHEMA.md) | use the measurements in your own three.js scene |
@@ -293,6 +375,10 @@ describe your clip, so look them over before you post them.
 
 ## Credits
 
+The two paintings, the museum one here and the wheat field on the website, were made with Codex's image tool.
+
 [three.js](https://threejs.org) (MIT, bundled) · [MediaPipe](https://github.com/google-ai-edge/mediapipe) ·
 [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) (Apache-2.0) ·
-[faster-whisper](https://github.com/SYSTRAN/faster-whisper) and OpenAI's Whisper
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) and OpenAI's Whisper ·
+[RTMO](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmo) from MMPose (Apache-2.0, optional). The idea of trying it came from
+[mov-to-3d](https://github.com/davisoare55/mov-to-3d); no code was taken from there.

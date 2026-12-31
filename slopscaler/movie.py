@@ -906,7 +906,7 @@ def moves(beats):
     return [b["pose"] for n, b in enumerate(beats) if not n or beats[n - 1]["pose"] != b["pose"]]
 
 
-def make(clip, scene, out, model, fps=24, about="", confirm=None):
+def make(clip, scene, out, model, fps=24, about="", confirm=None, bodies=False):
     """confirm(spine) returns "" to go on, a correction to plan again with, or None to stop after the plan."""
     began = time.time()
     page, checks = out / "assets" / "page", out / "assets" / "checks"
@@ -1066,6 +1066,11 @@ def make(clip, scene, out, model, fps=24, about="", confirm=None):
         {**{k: s[k] for k in ("start", "end", "wide", "set", "camera")}, "effects": s.get("effects", []), "thing": s.get("thing"), "front": s.get("front"), "night": s["night"], "fires": [f for f in spine.get("fires", []) if s["start"] <= f["t"] < s["end"]],
          "people": [{"who": p.get("who"), "plain": p.get("plain") or {}, "legs": p.get("legs", True), "body": bool(p.get("body")), "keys": p["keys"], **({"beats": p["beats"]} if p.get("beats") else {})} for p in s["people"]]} for s in shots]}
     data = json.loads(json.dumps(data), parse_float=lambda text: round(float(text), 4))
+    if acting.loose_sticks(data["shots"]):
+        say("  the drumsticks are in the hands, not loose")
+    if bodies:
+        from . import arms
+        arms.apply(clip, out, data, MODELS)
     (page / "movie.js").write_text("export const movie = " + json.dumps(data, separators=(",", ":")) + ";\n")
     ffmpeg("-i", clip, "-vn", "-c:a", "aac", "-b:a", "160k", page / "sound.m4a") if has_sound(clip) else None
     maker = open_page(model, clip, page, checks)
@@ -1185,8 +1190,9 @@ def finish(clip, out, model, maker, movie, spine, final, fps=24):
     four_panes(clip, 0, final, shots, MODELS)
     stills = [grab(final, t, checks / f"check-{i}.jpg", size=(480, round(480 / aspect / 2) * 2)) for i, t in enumerate(moments_to_check(shots, checks))]
     verdict = judged(model, stills, spine, checks, "check")[0] if spine["must"] else ""
-    (out / "assets" / "check.txt").write_text(verdict + "\n")
-    say("  does the idea come across? " + " / ".join(verdict.splitlines()))
+    if spine["must"]:
+        (out / "assets" / "check.txt").write_text(verdict + "\n")
+        say("  does the idea come across? " + " / ".join(verdict.splitlines()))
     maker.bench.clear()
 
 
